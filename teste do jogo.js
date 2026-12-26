@@ -1,0 +1,462 @@
+// Guerra das tribos: servidor. Um único "mundo" guarda contas, mapa e aldeias.
+import { DurableObject } from 'cloudflare:workers';
+import html from './index.html';
+
+const BT=(()=>{
+const K=['inf','arc','cav'];
+const U={inf:{n:'Lanceiros',h:'Vencem cavalaria',hp:130,d:12,cd:.9,r:14,sp:25,c:10},
+arc:{n:'Arqueiros',h:'Vencem lanceiros',hp:85,d:16,cd:1.5,r:120,sp:23,c:12},
+cav:{n:'Cavaleiros',h:'Vencem arqueiros',hp:185,d:19,cd:.9,r:17,sp:55,c:22}};
+const VS={inf:{cav:2.1},arc:{inf:1.5,cav:.7},cav:{arc:1.9,inf:.8}};
+const T={vik:{n:'Vikings',atk:1.15,hp:.95,cost:1,loot:200,col:'#2f79a3',d:'Golpe mais forte, menos armadura e saque dobrado na vitória.'},
+rom:{n:'Romanos',atk:1,hp:1.25,cost:1.15,loot:100,col:'#c23038',d:'Armadura pesada e disciplina, mas cada soldado custa mais.'}};
+const F={lin:{n:'Linha',d:'Equilibrada. Arqueiros causam 10% a mais.'},
+cun:{n:'Cunha',d:'Avança rápido. Lança e cavalo batem 37% mais forte, mas todos sofrem 8% a mais.'},
+def:{n:'Muralha',d:'Espera o inimigo chegar debaixo de flechas, mas bate 22% mais fraco no corpo a corpo.'}};
+const G={campo:{n:'Campo aberto',d:'Cavalaria causa 10% a mais.'},
+floresta:{n:'Floresta',d:'Flechas perdem 30% da força e cavalos ficam lentos.'},
+neve:{n:'Neve',d:'Todos marcham devagar. Arqueiros atiram por mais tempo.'}};
+const price=(t,k)=>Math.round(U[k].c*T[t].cost)*5;
+const total=a=>Object.values(a).reduce((n,x)=>n+(x||0),0);Object.assign(U,{ari:{n:'Aríetes',hp:420,d:3,cd:1.6,r:16,sp:15,c:1},cat:{n:'Catapultas',hp:110,d:30,cd:4,r:190,sp:12,c:1},lid:{n:'Líder',hp:520,d:30,cd:.8,r:17,sp:42,c:1}});
+function rng(s){return()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+function deploy(a,form,s){a={inf:0,arc:0,cav:0,ari:0,cat:0,lid:0,...a};
+  const o=[];let y=62;
+  if(form==='cun'){let left=a.inf,w=7;while(left>0){const n=Math.min(w,left);for(let i=0;i<n;i++)o.push(['inf',(i-(n-1)/2)*17,y]);left-=n;w=Math.min(w+4,15);y+=14}}
+  else{const w=form==='def'?15:13,g=form==='def'?14.5:17;for(let i=0;i<a.inf;i++){const r=Math.floor(i/w),n=Math.min(w,a.inf-r*w);o.push(['inf',(i%w-(n-1)/2)*g,y+r*14])}y+=Math.ceil(a.inf/w)*14}
+  y=Math.max(y+8,96);
+  for(let i=0;i<a.arc;i++){const w=12,r=Math.floor(i/w),n=Math.min(w,a.arc-r*w);o.push(['arc',(i%w-(n-1)/2)*17+(r%2)*6,y+r*14])}
+  for(let i=0;i<a.cav;i++){const e=i%2?1:-1,j=i>>1;o.push(['cav',e*(126+(j%2)*21),(form==='def'?100:66)+(j>>1)*21])}
+  for(let i=0;i<a.ari;i++)o.push(['ari',(i%6-(Math.min(6,a.ari-(i-i%6))-1)/2)*42,46-Math.floor(i/6)*20]);for(let i=0;i<a.cat;i++)o.push(['cat',(i%7-(Math.min(7,a.cat-(i-i%7))-1)/2)*42,188-Math.floor(i/7)*18]);for(let i=0;i<a.lid;i++)o.push(['lid',i*30,Math.max(y+4,96)-4]);
+  return o.map(([k,x,y])=>({k,x,y:Math.min(y,192)*s}));
+}
+function battle(sides,ground,seed){ // sides[0]=jogador (embaixo), sides[1]=inimigo (em cima)
+  const b={t:0,u:[],arrows:[],ev:[],sides,ground,rnd:rng(seed),n0:sides.map(s=>total(s.army)),alive:[0,0],win:-1};
+  sides.forEach((s,i)=>deploy(s.army,s.form,i?-1:1).forEach(p=>{const hp=U[p.k].hp*T[s.tribe].hp*(s.hx||1);b.u.push({...p,s:i,hp,max:hp,cd:b.rnd()*.8,sw:0,fl:0,face:1,charge:p.k==='cav'&&ground!=='floresta',re:0,tg:null,walk:b.rnd()*6,mv:false})}));
+  b.alive=[...b.n0];return b;
+}
+function hit(b,a,t,dmg){
+  if(t.hp<=0)return;t.hp-=dmg;t.fl=.12;b.ev.push({k:'hit',x:t.x,y:t.y});
+  if(t.hp<=0){b.alive[t.s]--;b.ev.push({k:'die',u:t})}
+}
+function power(b,a,t){
+  const A=b.sides[a.s],D=b.sides[t.s];let d=U[a.k].d*T[A.tribe].atk*(VS[a.k]?.[t.k]||1)*(.8+b.rnd()*.4);
+  if(A.form==='lin'&&a.k==='arc')d*=1.1;if(A.form==='cun'&&a.k!=='arc')d*=1.37;
+  if(A.form==='def'&&a.k!=='arc')d*=.78;if(D.form==='cun')d*=1.08;
+  if(b.ground==='floresta'&&a.k==='arc')d*=.7;if(b.ground==='campo'&&a.k==='cav')d*=1.1;
+  if(a.charge){d*=t.k==='inf'?1.3:2;a.charge=false}
+  return d;
+}
+function step(b,dt){
+  if(b.win>=0)return;b.t+=dt;const L=b.u.filter(u=>u.hp>0);
+  for(const u of L){
+    if(u.hp<=0)continue;const S=U[u.k],form=b.sides[u.s].form;u.cd-=dt;u.sw=Math.max(0,u.sw-dt*4);u.fl=Math.max(0,u.fl-dt);u.re-=dt;
+    if(!u.tg||u.tg.hp<=0||u.re<=0){let m=1e9;u.tg=null;for(const e of L)if(e.s!==u.s&&e.hp>0){let d=Math.hypot(e.x-u.x,e.y-u.y);if(u.k==='cav'&&e.k==='arc')d*=.65;if(d<m){m=d;u.tg=e}}u.re=.4+b.rnd()*.3}
+    if(!u.tg)continue;const e=u.tg,dx=e.x-u.x,dy=e.y-u.y,D=Math.hypot(dx,dy)||1;if(Math.abs(dx)>3)u.face=dx>0?1:-1;u.mv=false;
+    if(D<=S.r+(e.k==='cav'&&u.k!=='arc'?4:0)){
+      if(u.cd<=0){u.cd=S.cd*(.9+b.rnd()*.2);u.sw=1;const p=power(b,u,e);
+        if(S.r>60)b.arrows.push({k:u.k,x:u.x,y:u.y-10,tg:e,tx:e.x,ty:e.y-8,t:0,dur:.25+D/260,p,s:u.s});else hit(b,u,e,p)}
+    }else if(!(form==='def'&&b.t<3&&D>70)){
+      let v=S.sp;if(form==='cun')v*=1.25;if(b.ground==='neve')v*=.72;if(b.ground==='floresta'&&u.k==='cav')v*=.65;
+      u.x+=dx/D*v*dt;u.y+=dy/D*v*dt;u.walk+=v*dt*.22;u.mv=true;
+    }
+  }
+  for(let i=0;i<L.length;i++)for(let j=i+1;j<L.length;j++){const a=L[i],c=L[j],dx=c.x-a.x,dy=c.y-a.y,m=(a.k==='cav'?7:5.5)+(c.k==='cav'?7:5.5),d2=dx*dx+dy*dy;if(d2<m*m&&d2>.001){const d=Math.sqrt(d2),p=(m-d)/d*.25;a.x-=dx*p;a.y-=dy*p;c.x+=dx*p;c.y+=dy*p}}
+  for(const u of L){u.x=Math.max(-158,Math.min(158,u.x));u.y=Math.max(-196,Math.min(196,u.y))}
+  for(const a of b.arrows){a.t+=dt;if(a.t>=a.dur&&!a.done){a.done=true;if(a.tg.hp>0&&Math.hypot(a.tg.x-a.tx,a.tg.y-8-a.ty)<26)hit(b,a,a.tg,a.p)}}
+  b.arrows=b.arrows.filter(a=>!a.done);
+  const f=b.alive.map((n,i)=>n/b.n0[i]);
+  if(!b.alive[0]||!b.alive[1])b.win=b.alive[0]?0:1;
+  else if(f[0]<=.2&&f[1]>f[0])b.win=1;else if(f[1]<=.2&&f[0]>f[1])b.win=0;
+  else if(b.t>120)b.win=f[0]>=f[1]?0:1;
+}
+const left=(b,s)=>{const a={inf:0,arc:0,cav:0,ari:0,cat:0,lid:0};for(const u of b.u)if(u.s===s&&u.hp>0)a[u.k]++;return a};
+function recruit(t,have,gold,last,rnd){
+  const mixes={inf:[.65,.2,.15],arc:[.3,.5,.2],cav:[.35,.15,.5],mis:[.4,.3,.3]},counter={inf:'arc',arc:'cav',cav:'inf'};
+  const pick=last&&rnd()<.65?counter[last]:Object.keys(mixes)[Math.floor(rnd()*4)],m=mixes[pick],a={...have};
+  for(;;){const val=K.map(k=>a[k]*price(t,k)),sum=val[0]+val[1]+val[2]+1;
+    const o=K.map((k,i)=>[m[i]-val[i]/sum,k]).filter(([,k])=>price(t,k)<=gold).sort((x,y)=>y[0]-x[0]);
+    if(!o.length||total(a)+5>75)break;a[o[0][1]]+=5;gold-=price(t,o[0][1])}
+  return{army:a,gold};
+}
+
+T.bar={n:'Bárbaros',atk:1.15,hp:1.1,cost:1,loot:0,col:'#7d8a3c'};Object.assign(T,{vik2:{...T.vik,col:'#7a4bb0'},rom2:{...T.rom,col:'#2f8f6a'}});T.fera={n:'Feras',atk:.8,hp:.75,cost:1,loot:0,col:'#a07a52'};
+return{T,F,G,U,total,battle,step,left}})();
+
+const RN=['Madeira','Barro','Ferro','Trigo'],RC=['#b9793f','#e07f4f','#b9c4cc','#f4d35e'];
+const TR={vik:{n:'Vikings',atk:1.15,hp:.95,cost:1,d:'Soldados mais baratos e golpe mais forte.'},rom:{n:'Romanos',atk:1,hp:1.25,cost:1.15,d:'Soldados caros, mas muito resistentes.'}};
+// c: custo do nível 1; s: segundos do nível 1; x,y: lugar na cena
+const BD={
+bosque:{n:'Bosque',c:[40,90,50,60],s:180,x:62,y:66,f:0,d:'Lenhadores cortam madeira, usada em quase tudo.'},
+mina:{n:'Mina',c:[90,75,30,55],s:220,x:338,y:66,f:2,d:'Ferro para armas, escudos e armaduras.'},
+barreiro:{n:'Barreiro',c:[80,40,80,50],s:190,x:62,y:352,f:1,d:'Barro para tijolos e muros.'},
+fazenda:{n:'Fazenda',c:[70,90,65,0],s:170,x:336,y:352,f:3,d:'Alimenta moradores e soldados. Sem trigo, a tropa deserta.'},
+sede:{n:'Sede',c:[110,120,80,40],s:480,x:200,y:140,d:'Acelera as obras e limita as outras construções a 2 níveis acima dela.'},
+armazem:{n:'Armazém',c:[90,70,40,20],s:260,x:97,y:200,d:'Guarda madeira, barro e ferro. O que passar do limite se perde.'},
+celeiro:{n:'Celeiro',c:[70,90,30,15],s:240,x:304,y:200,d:'Guarda o trigo que mantém o exército vivo.'},
+quartel:{n:'Quartel',c:[150,110,170,70],s:600,x:118,y:266,q:['sede',2],d:'Treina lanceiros e arqueiros. Cada nível treina mais rápido.'},
+estabulo:{n:'Estábulo',c:[220,150,250,90],s:900,x:284,y:266,q:['quartel',3],d:'Treina cavaleiros, que comem 3 vezes mais.'},
+mercado:{n:'Mercado',c:[120,80,60,50],s:420,x:200,y:238,q:['sede',3],d:'Troca um recurso por outro. A taxa melhora com o nível.'},
+oficina:{n:'Oficina',c:[260,220,300,90],s:1000,x:116,y:140,q:['quartel',5],d:'Monta aríetes, que derrubam muralhas, e catapultas, que destroem prédios.'},
+residencia:{n:'Residência',c:[400,420,300,180],s:1400,x:286,y:140,q:['sede',7],d:'Forma colonizadores para fundar aldeias e, no nível 5, o líder que conquista as dos outros.'},
+muralha:{n:'Muralha',c:[60,150,40,20],s:400,x:200,y:306,d:'Cada nível deixa seus soldados 6% mais resistentes quando a aldeia é atacada.'}};
+const BK=Object.keys(BD),MAX=10;
+const UN={inf:{n:'Lanceiros',c:[50,30,60,20],s:240,e:1,a:12,h:13,b:'quartel',m:1},arc:{n:'Arqueiros',c:[70,30,40,25],s:300,e:1,a:16,h:8.5,b:'quartel',m:2},cav:{n:'Cavaleiros',c:[90,60,130,60],s:600,e:3,a:19,h:18.5,b:'estabulo',m:1},ari:{n:'Aríetes',c:[300,180,220,90],s:1500,e:3,a:1,h:20,b:'oficina',m:1,big:1},cat:{n:'Catapultas',c:[550,650,400,180],s:2700,e:5,a:8,h:8,b:'oficina',m:3,big:1},col:{n:'Colonizadores',c:[1400,1300,1200,900],s:14400,e:1,a:0,h:3,b:'residencia',m:1,big:1},lid:{n:'Líder',c:[6000,5500,7000,5000],s:43200,e:5,a:30,h:50,b:'residencia',m:5,big:1}};
+const VC={prod:{n:'Fartura',d:'Produz 20% mais recursos'},def:{n:'Fortaleza',d:'Defesa 30% maior'},war:{n:'Guerra',d:'Treina tropas 30% mais rápido'}};
+const GO=[['Evolua a Fazenda para o nível 2',S=>S.lv.fazenda>=2,60],['Evolua o Bosque e o Barreiro para o nível 2',S=>S.lv.bosque>=2&&S.lv.barreiro>=2,90],['Evolua a Sede para o nível 2',S=>S.lv.sede>=2,120],['Construa o Quartel',S=>S.lv.quartel>=1,150],['Treine 10 lanceiros',S=>S.un.inf>=10,200],['Erga a Muralha',S=>S.lv.muralha>=1,150],['Leve a Sede ao nível 3 e escolha uma vocação',S=>S.voc,250],['Construa o Estábulo',S=>S.lv.estabulo>=1,350],['Tenha 50 soldados sem passar fome',S=>army(S)>=50&&rate(S)[3]>=0,600],['Leve a Sede ao nível 7',S=>S.lv.sede>=7,1200],['Vença uma aldeia bárbara no mapa',S=>S.best>=1,600],['Domine um oásis',S=>owned(S).length>=1,800],['Vença bárbaros de nível 4',S=>S.best>=4,1500],['Domine 3 oásis',S=>owned(S).length>=3,2000],['Vença bárbaros de nível 5',S=>S.best>=5,3000],['Funde ou conquiste uma segunda aldeia',S=>S.G.vs.length>=2,3000],['Conquiste uma aldeia bárbara',S=>!!S.G.took,4000],['Governe 4 aldeias',S=>S.G.vs.length>=4,6000]];
+const home=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k],0),away=(S,u)=>S.mv.reduce((n,m)=>n+(m.a?.[u]||0),0),army=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k]+away(S,k),0),uname=(S,u)=>u==='lid'?(S.tribe==='rom'?'Legado':'Jarl'):UN[u].n,one=(S,u)=>({inf:'lanceiro',arc:'arqueiro',cav:'cavaleiro',ari:'aríete',cat:'catapulta',col:'colonizador'})[u]||uname(S,u);
+const prodAt=(l,S)=>30*1.32**(l-1)*(S.voc==='prod'?1.2:1);
+const pop=S=>BK.reduce((n,k)=>n+S.lv[k],0),eats=S=>Object.keys(UN).reduce((n,k)=>n+(S.un[k]+away(S,k))*UN[k].e,0);
+const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>prodAt(S.lv[k],S)*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
+const capAt=l=>Math.round(800*1.36**(l-1)/10)*10,cap=(S,i)=>capAt(S.lv[i===3?'celeiro':'armazem']);
+const nextLv=(S,k)=>S.lv[k]+S.q.filter(q=>q.k===k).length+1;
+const cost=(k,l)=>BD[k].c.map(c=>Math.round(c*1.5**(l-1)/5)*5);
+const btime=(S,k,l)=>BD[k].s*1.6**(l-1)*.93**(S.lv.sede-1);
+const ucost=(S,u)=>UN[u].c.map(c=>Math.round(c*TR[S.tribe].cost*(u==='col'?S.G.vs.length:1)));
+const utime=(S,u)=>UN[u].s*.92**(S.lv[UN[u].b]-1)*(S.voc==='war'?.7:1);
+const power=S=>{let a=0,d=0;for(const u in UN){a+=S.un[u]*UN[u].a*TR[S.tribe].atk;d+=S.un[u]*UN[u].h*TR[S.tribe].hp}d=(d+40*S.lv.muralha)*(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1);return[Math.round(a),Math.round(d)]};
+const can=(S,c)=>c.every((n,i)=>S.r[i]>=n),pay=(S,c,m=-1)=>c.forEach((n,i)=>S.r[i]=Math.min(cap(S,i),S.r[i]+m*n));
+function block(S,k){const l=nextLv(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&S.lv[q[0]]<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;
+  if(k!=='sede'&&l>S.lv.sede+2)return`Exige Sede nível ${l-2}`;if(S.q.length>1)return'Fila de obras cheia';const c=cost(k,l);
+  if(c.some((n,i)=>n>cap(S,i)))return c[3]>cap(S,3)?'Celeiro pequeno demais':'Armazém pequeno demais';return can(S,c)?'':'Faltam recursos'}
+function say(S,m){if(S.G.vs.length>1&&!m.includes(S.n))m=S.n+': '+m;S.msg.unshift([S.t,m]);S.msg.length=Math.min(S.msg.length,5)}
+function build(S,k){if(block(S,k))return false;const l=nextLv(S,k),c=cost(k,l),t=btime(S,k,l);pay(S,c);S.q.push({k,to:l,left:t,tot:t,c});return true}
+function cancel(S,i){const q=S.q[i],later=S.q.slice(i+1).some(o=>o.k===q.k);if(later)i=S.q.length-1;pay(S,S.q[i].c,.8);S.q.splice(i,1)}
+const maxTrain=(S,u)=>Math.floor(Math.min(lim(S,u),...ucost(S,u).map((c,i)=>S.r[i]/c)));
+function train(S,u,n){n=Math.min(n,maxTrain(S,u));if(n<1||S.lv[UN[u].b]<UN[u].m)return false;pay(S,ucost(S,u).map(c=>c*n));const per=utime(S,u),l=S.tr[UN[u].b],o=l[l.length-1];if(o&&o.u===u&&Math.abs(o.per-per)<1e-6)o.n+=n;else l.push({u,n,left:per,per});return true}
+const fee=S=>Math.min(.9,.5+.04*S.lv.mercado);
+// ===== partida (G) e aldeias (S): a aldeia ativa enxerga os dados gerais da partida =====
+const SZ=21,HM=10,DAY=86400;
+const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
+const hs=(a,b,s)=>rnd(a*7349+b*91813+s)();
+const CLAN=['do Corvo','do Lobo','do Javali','da Serpente','do Urso','do Falcão','da Raposa','do Touro','da Coruja','do Lince','do Cervo','da Víbora','do Abutre','do Machado','da Névoa','do Trovão','da Lua','do Carvalho','da Cinza','do Osso','da Brasa','do Gelo','da Rocha','do Vento','da Sombra','do Escudo','da Tocha','do Rio','da Pedra','do Sino','da Lança','do Pinhal','da Geada','do Areal','da Colina','do Martelo','da Garra','do Poente'];
+const VN=['Pedra Alta','Vale Frio','Três Pinheiros','Porto Velho','Monte Claro','Água Funda','Campo Largo','Torre Baixa','Lago Escuro','Serra Azul','Ponte Quebrada','Campo do Sol','Rocha Negra','Vale das Lanças','Boa Vista','Penha Branca','Mata Fechada','Barra Longa','Alto do Vento','Curva do Rio','Três Torres','Forte Novo','Areia Vermelha','Fonte Clara','Morro Alto','Encosta Fria','Campo Velho','Toca da Raposa'];
+let _w=null;
+// semente do mapa: o último dígito é o número de vagas
+function homes(map){const n=map%10,f=rnd(map)()*6.283;return Array.from({length:n},(_,i)=>({x:Math.round(10+7.6*Math.cos(f+6.2832*i/n)),y:Math.round(10+7.6*Math.sin(f+6.2832*i/n))}))}
+function world(seed){
+  if(_w&&_w.seed===seed)return _w;
+  const val=(x,y,s,k)=>{x/=k;y/=k;const X=Math.floor(x),Y=Math.floor(y),f=t=>t*t*(3-2*t),u=f(x-X),v=f(y-Y),h=(a,b)=>hs(X+a,Y+b,seed+s);return(h(0,0)*(1-u)+h(1,0)*u)*(1-v)+(h(0,1)*(1-u)+h(1,1)*u)*v};
+  const ter=(x,y)=>y+val(x,y,1,4)*4<5?'neve':val(x,y,2,3.5)>.56?'floresta':'campo';
+  const r=rnd(seed),sites=[],H=homes(seed),C={x:10,y:10},D=(a,x,y)=>Math.hypot(a.x-x,a.y-y),RO=['da Mata','do Barro','do Ferro','do Trigal'];let c=0,q=Math.floor(r()*4);
+  const free=(x,y,m)=>H.every(h=>Math.max(Math.abs(x-h.x),Math.abs(y-h.y))>1)&&sites.every(s=>Math.max(Math.abs(s.x-x),Math.abs(s.y-y))>=m);
+  const place=(o,p,a,b)=>{for(let i=0;i<9000;i++){const x=Math.floor(r()*SZ),y=Math.floor(r()*SZ),d=D(p,x,y);if(d>=a&&d<=b+i/2500&&free(x,y,i>2500?1:2)&&(p!==C||H.every(h=>D(h,x,y)>3))){sites.push({id:sites.length,x,y,g:ter(x,y),...o});return}}};
+  const bar=(l,p,a,b)=>place({t:'bar',l,n:'Clã '+CLAN[c++]},p,a,b),oas=(l,p,a,b)=>{place({t:'oas',l,r:q%4,n:'Oásis '+RO[q%4]},p,a,b);q++};
+  for(const h of H){bar(1,h,1.9,4);oas(1,h,1.9,4.5)}for(const h of H){bar(1,h,1.9,4.6);oas(2,h,3,6);bar(2,h,3,5.5)}
+  for(let i=0;i<3;i++)bar(5,C,0,4.5);for(let i=0;i<5;i++){bar(4,C,2,7);oas(3,C,1,7);bar(3,C,3,9)}
+  return _w={seed,sites,ter}}
+const WK=['t','map','st','sq'],GK=['tribe','rep','best','goal','msg','raid','nr','see'],MAXV=4,PROT=5*DAY;
+const UK=['inf','arc','cav','ari','cat','lid'];let CLI=false;
+const acc=(o,ks,t)=>{for(const k of ks)Object.defineProperty(o,k,{get:()=>t[k],set:v=>{t[k]=v}});return o};
+function bind(W){const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.vs.forEach(v=>Object.setPrototypeOf(v,P));Object.defineProperty(G,'P',{value:P,configurable:true})}return W}
+function fill(v){for(const k of BK)v.lv[k]??=0;for(const u in UN)v.un[u]??=0;v.tr??={};for(const b of['quartel','estabulo','oficina','residencia'])v.tr[b]??=[];v.q??=[];v.mv??=[];v.h??=0;v.voc??=null;v.df??='def';return v}
+const newWorld=(seed,n,speed)=>({v:1,map:seed*10+n,t:0,st:{},sq:1,nid:1,ev:0,speed,start:null,players:[]});
+const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined||['sede','armazem','celeiro'].includes(k)?1:0]));
+function newPlayer(W,id,name,tribe){const H=homes(W.map),used=W.players.map(p=>p.slot),slot=H.findIndex((_,i)=>!used.includes(i));if(slot<0)return null;
+  const G={id,name,tribe,slot,goal:0,msg:[],rep:[],best:0,raid:null,nr:W.t+PROT,prot:W.t+PROT,see:{},ally:null,asks:[],tr:{},vs:[fill({id:W.nid++,n:'Aldeia de '+name,first:1,...H[slot],bo:null,r:[320,320,320,260],lv:lv1(),un:{}})]};W.players.push(G);bind(W);return G}
+const TB={floresta:0,neve:2,campo:3};
+function newVil(G,x,y,o={}){const used=allV(G).map(v=>v.n),nm=VN.filter(n=>!used.includes(n)),id=G.W.nid++,v=fill({id,n:nm[Math.floor(hs(x,y,G.map)*nm.length)]||'Aldeia '+id,x,y,bo:TB[world(G.map).ter(x,y)],r:[200,200,200,200],lv:lv1(),un:{},...o});Object.setPrototypeOf(v,G.P);G.vs.push(v);return v}
+const site=(S,id)=>world(S.map).sites[id],allV=S=>S.W.players.flatMap(p=>p.vs),vil=(S,id)=>allV(S).find(v=>v.id===id),pl=(S,id)=>S.W.players.find(p=>p.id===id);
+const dn=t=>Math.floor((t/3600+8)/24)+1,ally=(A,B)=>A.ally===B.id&&B.ally===A.id,truce=(A,B)=>(A.tr?.[B.id]||0)>A.t;
+const peace=(S,B)=>{const A=S.G;return A===B?'É sua':ally(A,B)?'Vocês têm um pacto':truce(A,B)?'O pacto acabou há pouco: espere 12 horas':S.t<A.prot?`Você está sob proteção até o dia ${dn(A.prot)}`:S.t<B.prot?`${B.name} está sob proteção até o dia ${dn(B.prot)}`:''};
+const owned=S=>Object.keys(S.st||{}).filter(i=>S.st[i].own===S.id).map(i=>site(S,+i));
+const live=(S,p)=>!S.st[p.id]?.vil,dist=(S,p)=>Math.hypot(p.x-S.x,p.y-S.y);
+const oasMax=S=>S.lv.sede>=9?3:S.lv.sede>=6?2:S.lv.sede>=3?1:0;
+const freeTile=(S,x,y)=>x>=0&&y>=0&&x<SZ&&y<SZ&&!world(S.map).sites.some(p=>p.x===x&&p.y===y)&&![...allV(S),...homes(S.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2);
+const settling=S=>S.G.vs.reduce((n,v)=>n+v.mv.filter(m=>m.k==='set').length,0);
+const cntU=(S,u)=>S.un[u]+away(S,u)+Object.values(S.tr).flat().reduce((n,o)=>n+(o.u===u?o.n:0),0);
+function lim(S,u){if(u==='col')return S.G.vs.length+settling(S)>=MAXV?0:Math.max(0,3-S.un.col-Object.values(S.tr).flat().reduce((n,o)=>n+(o.u==='col'?o.n:0),0));
+  if(u==='lid')return S.G.vs.length>=MAXV?0:Math.max(0,1-S.G.vs.reduce((n,v)=>n+cntU(v,'lid'),0));return 1e9}
+const BA=[0,[5,2,0],[12,7,0],[22,13,6],[38,24,14],[60,38,28]],OA=[0,[6,0,4],[14,0,10],[26,0,22]],WL=[0,0,1,3,5,8],FT=[0,0,0,1,2,3];
+const CARRY={inf:50,arc:40,cav:80,ari:0,cat:0,lid:0,col:0},SPD={inf:5,arc:5,cav:10,ari:3.5,cat:3,lid:4,col:4};
+const sum=a=>UK.reduce((n,k)=>n+(a[k]||0),0),vec=(f)=>Object.fromEntries(UK.map(f));
+function base(S,p){const g=1+.012*Math.min(30,S.t/DAY),b=(p.t==='bar'?BA:OA)[p.l];return vec((k,i)=>[k,Math.round((b[i]||0)*g)])}
+function guard(S,p){const b=base(S,p),o=S.st[p.id];if(!o?.a)return b;const f=Math.min(1,(S.t-o.t)/((o.sl?3:1.5)*DAY));return vec(k=>{const a=o.a[k]||0;return[k,Math.round(a+Math.max(0,b[k]-a)*f)]})}
+function pool(S,p){const m=p.t==='bar'?p.l*170:p.l*120,o=S.st[p.id];return p.t==='bar'&&typeof o?.r==='number'?Math.round(o.r+(m-o.r)*Math.min(1,(S.t-o.t)/DAY)):m}
+const back=(S,p,f,tf,max,per)=>{const o=S.st[p.id];return o?.[f]===undefined?max:Math.min(max,o[f]+Math.floor((S.t-o[tf])/per))};
+const wallOf=(S,p)=>p.t==='bar'?back(S,p,'wl','wt',WL[p.l],DAY/2):0,fortOf=(S,p)=>p.t==='bar'?back(S,p,'fo','ft',FT[p.l],DAY):0;
+const loyOf=(S,p)=>{const o=S.st[p.id];return o?.loy===undefined?100:Math.min(100,o.loy+(S.t-o.lt)/3600)};
+const trip=(d,a)=>d/Math.min(...Object.keys(SPD).filter(k=>a[k]).map(k=>SPD[k]))*3600;
+const carry=a=>UK.reduce((n,k)=>n+(a[k]||0)*CARRY[k],0);
+function gain(S,l){l.forEach((n,i)=>S.r[i]=Math.max(S.r[i],Math.min(cap(S,i),S.r[i]+n)))}
+function clash(A,B,g,seed){
+  const k=Math.max(1,Math.ceil(Math.max(sum(A.army),sum(B.army))/70)),sm=a=>vec(u=>[u,a[u]?Math.max(1,Math.round(a[u]/k)):0]);
+  const s=[{...A,army:sm(A.army)},{...B,army:sm(B.army)}],b=BT.battle(s,g,seed);while(b.win<0)BT.step(b,1/30);
+  const z=[A,B].map((X,i)=>{const l=BT.left(b,i);return vec(u=>[u,X.army[u]?Math.round(X.army[u]*l[u]/s[i].army[u]):0])});
+  return{w:b.win,s,k,z,g,seed,a:[A.army,B.army]}}
+const FK=['lin','cun','def'];
+function report(S,r){S.rep.unshift({id:S.sq++,t:S.t,vn:S.n,...r});S.rep.length=Math.min(10,S.rep.length)}
+function why(S,p,a){const o=S.st[p.id];if(o?.own){const w=peace(S,vil(S,o.own).G);if(w)return w}if(S.mv.filter(m=>m.k==='go'||m.k==='back').length>2)return'Máximo de 3 marchas por vez';
+  if(p.t==='oas'){const n=owned(S).length+S.mv.filter(m=>m.k==='go'&&site(S,m.id).t==='oas').length;if(n>=oasMax(S))return n>=3?'Limite de 3 oásis':`Exige Sede nível ${[3,6,9][n]}`;if(a.lid)return'O líder só conquista aldeias'}
+  if(a.lid&&S.G.vs.length>=MAXV)return'Limite de 4 aldeias';return sum(a)?'':'Escolha os soldados'}
+const take_=(S,a)=>{for(const k in a)if(a[k])S.un[k]-=a[k]};
+function whyV(S,D,a){const w=peace(S,D.G);if(w)return w;if(S.mv.filter(m=>m.k==='go'||m.k==='back').length>2)return'Máximo de 3 marchas por vez';
+  if(a.lid){if(D.first)return'A primeira aldeia não pode ser conquistada';if(S.G.vs.length>=MAXV)return'Limite de 4 aldeias'}return sum(a)?'':'Escolha os soldados'}
+function sendV(S,D,a,f,tg){if(whyV(S,D,a)||UK.some(k=>(a[k]||0)>S.un[k]))return false;take_(S,a);const t=trip(dist(S,D),a);S.mv.push({k:'go',tv:D.id,a:{...a},f,tg,left:t,tot:t});return true}
+function scoutV(S,D){if(D.G===S.G||S.r[3]<60||S.mv.some(m=>m.k==='spy'&&m.tv===D.id))return false;S.r[3]-=60;const t=dist(S,D)/15*3600;S.mv.push({k:'spy',tv:D.id,left:t,tot:t});return true}
+const loyV=D=>D.loy===undefined?100:Math.min(100,D.loy+(D.t-D.lt)/3600);
+const low=(D,k)=>k==='sede'?(D.first?D.lv.sede:1):BD[k].f!==undefined?(D.first?Math.min(3,D.lv[k]):1):0;
+const aims=(D,lv)=>BK.filter(k=>k!=='muralha'&&lv[k]>low({first:D.first,lv},k));
+function arriveV(S,m){
+  const D=vil(S,m.tv),A0=S.G,back=()=>S.mv.push({...m,k:'back',left:m.tot});if(!D){if(m.k==='go')back();return}const B0=D.G;
+  if(m.k==='spy'){S.see['v'+D.id]={a:vec(k=>[k,D.un[k]]),r:D.r.map(Math.floor),t:S.t,w:D.lv.muralha,lv:{...D.lv},l:Math.floor(loyV(D))};say(S,`O batedor voltou de ${D.n}`);if(B0!==A0)say(D,`Um batedor de ${A0.name} foi visto`);return}
+  if(peace(S,B0)){back();return}
+  const seed=Math.floor(hs(D.id,S.sq,S.map+Math.floor(S.t))*1e9),h=i=>hs(seed,i,7),fx=[],me=vec(k=>[k,D.un[k]]);let r,loot=null,conq=false;
+  if(D.lv.muralha&&m.a.ari){const w=D.lv.muralha,d=Math.min(w,Math.floor(m.a.ari/(1.5+w*.35)));D.lv.muralha-=d;fx.push(d?`Os aríetes derrubaram a Muralha do nível ${w} para o ${w-d}.`:'Os aríetes não bastaram para abalar a Muralha.')}
+  if(!sum(me))r={w:0,z:[m.a,me],a:[m.a,me],g:'campo',s:null};
+  else r=clash({tribe:S.tribe,army:m.a,form:m.f},{tribe:D.tribe+'2',army:me,form:D.df,hx:(1+.06*D.lv.muralha)*(D.voc==='def'?1.3:1)},world(S.map).ter(D.x,D.y),seed);
+  const A={...r.z[0]};for(const k of UK)D.un[k]=r.z[1][k]||0;
+  if(r.w===0){
+    if(A.cat){const l=aims(D,D.lv),k=S.see['v'+D.id]&&l.includes(m.tg)?m.tg:l[Math.floor(h(2)*l.length)];if(k){const v=D.lv[k],d=Math.min(v-low(D,k),Math.floor(A.cat/(1.5+v*.35)));D.lv[k]-=d;fx.push(d>0?`As catapultas derrubaram ${BD[k].n} do nível ${v} para o ${v-d}.`:`As catapultas não bastaram para abalar ${BD[k].n}.`)}}
+    if(A.lid&&!D.first){if(D.lv.residencia)fx.push('Enquanto a Residência estiver de pé, a lealdade não cai.');else{const d=25+Math.floor(h(3)*11);D.loy=Math.max(0,loyV(D)-d);D.lt=S.t;fx.push(`A lealdade de ${D.n} caiu ${d} pontos e está em ${Math.floor(D.loy)}.`);if(D.loy<=0&&A0.vs.length<MAXV)conq=true}}
+    const av=D.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(A)/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>D.r[i]-=n)}
+  if(conq)fx.push(`${D.n} agora pertence a ${A0.name}.`);
+  const nom=[A0.name,B0.name],o={loot,fx,nom,pvp:1,conq};
+  report(S,{...r,...o,who:D.first?D.n:`${D.n}, de ${B0.name}`});
+  report(D,{...r,...o,s:r.s&&[{...r.s[0],tribe:S.tribe+'2'},{...r.s[1],tribe:D.tribe}],who:S.first?A0.name:`${A0.name}, de ${S.n}`,def:true,me:1});
+  say(S,`${r.w?'Derrota contra':'Vitória contra'} ${D.n}`);say(D,r.w?`${D.n} resistiu a ${A0.name}`:`${A0.name} venceu em ${D.n}`);
+  if(conq){B0.vs=B0.vs.filter(v=>v!==D);const f=B0.vs[0];for(const x of D.mv)if(x.a)f.mv.push({...x,k:'back',loot:null});D.mv=[];D.q=[];for(const b in D.tr)D.tr[b]=[];for(const k in UN)D.un[k]=A[k]||0;D.un.lid=0;D.voc=null;D.loy=50;D.lt=S.t;if(B0.raid?.v===D.id)B0.raid=null;A0.vs.push(D);Object.setPrototypeOf(D,A0.P);A0.took=1;gain(D,loot);return}
+  if(sum(A))S.mv.push({k:'back',tv:D.id,a:A,loot,left:m.tot,tot:m.tot})}
+function send(S,p,a,f,tg){if(why(S,p,a)||UK.some(k=>(a[k]||0)>S.un[k]))return false;take_(S,a);const t=trip(dist(S,p),a);S.mv.push({k:'go',id:p.id,a:{...a},f,tg:tg||'fo',left:t,tot:t});return true}
+function scout(S,p){if(S.r[3]<60||S.mv.some(m=>m.k==='spy'&&m.id===p.id))return false;S.r[3]-=60;const t=dist(S,p)/15*3600;S.mv.push({k:'spy',id:p.id,left:t,tot:t});return true}
+const SET=500;
+function whySet(S,x,y){if(!freeTile(S,x,y))return'Perto demais de outra aldeia';if(S.G.vs.length+settling(S)>=MAXV)return'Limite de 4 aldeias';if(S.un.col<3)return`Exige 3 colonizadores (você tem ${S.un.col})`;return S.r.some(n=>n<SET)?`Exige ${SET} de cada recurso`:''}
+function settle(S,x,y){if(whySet(S,x,y))return false;const a={col:3};take_(S,a);S.r=S.r.map(n=>n-SET);const t=trip(dist(S,{x,y}),a);S.mv.push({k:'set',x,y,a,left:t,tot:t});return true}
+function moveTo(S,v,a){a=Object.fromEntries(Object.keys(a).filter(k=>a[k]>0).map(k=>[k,Math.min(a[k],S.un[k])]));if(!Object.values(a).some(n=>n>0))return false;take_(S,a);const t=trip(dist(S,v),a);S.mv.push({k:'mov',to:v.id,a,left:t,tot:t});return true}
+const carCap=S=>S.lv.mercado*500-S.mv.filter(m=>m.k==='car').reduce((n,m)=>n+m.res.reduce((a,b)=>a+b),0);
+function cart(S,v,res){const n=res.reduce((a,b)=>a+b);if(n<1||n>carCap(S)||res.some((q,i)=>q>S.r[i]))return false;res.forEach((q,i)=>S.r[i]-=q);const t=dist(S,v)/8*3600;S.mv.push({k:'car',to:v.id,res:[...res],left:t,tot:t});return true}
+function recall(S,i){const m=S.mv[i];if(m?.k==='go'||m?.k==='set'){if(m.k==='set')m.loot=[SET,SET,SET,SET];m.k='back';m.left=Math.max(1,m.tot-m.left)}}
+function conquer(S,p,A){const l=p.l,lv={bosque:l+1,mina:l+1,barreiro:l+1,fazenda:l+2,sede:l+1,armazem:l+1,celeiro:l+1,quartel:Math.max(0,l-2),muralha:wallOf(S,p)};const v=newVil(S.G,p.x,p.y,{lv:{...lv}});for(const k of UK)v.un[k]=A[k]||0;v.un.lid=0;S.st[p.id]={vil:v.id};S.G.took=1;say(S,`${p.n} agora é sua e se chama ${v.n}`);return v}
+function arrive(S,m){S.W.ev++;
+  if(m.tv!==undefined&&m.k!=='back')return arriveV(S,m);
+  if(m.k==='car'){const v=vil(S,m.to);gain(v,m.res);say(S,`Recursos chegaram em ${v.n}`);if(v.G!==S.G)say(v,`${S.G.name} mandou recursos`);return}
+  if(m.k==='mov'){const v=vil(S,m.to);if(v?.G!==S.G){S.mv.push({...m,k:'back',left:m.tot});return}for(const k in m.a)v.un[k]+=m.a[k];say(S,`Reforços chegaram em ${v.n}`);return}
+  if(m.k==='set'){if(!freeTile(S,m.x,m.y)||S.G.vs.length>=MAXV){S.mv.push({...m,k:'back',left:m.tot,loot:[SET,SET,SET,SET]});say(S,'O sítio foi ocupado e os colonizadores estão voltando');return}
+    const v=newVil(S.G,m.x,m.y,{r:[SET,SET,SET,SET]});say(S,`Nova aldeia fundada: ${v.n}`);return}
+  if(m.k==='back'){for(const k in m.a)S.un[k]+=m.a[k];if(m.loot)gain(S,m.loot);say(S,m.loot?`Tropas voltaram com ${m.loot.reduce((a,b)=>a+b)} recursos`:'Tropas voltaram para casa');return}
+  const p=site(S,m.id),o=S.st[p.id]||{};
+  if(o.vil){if(m.k==='go')S.mv.push({...m,k:'back',left:m.tot});return}
+  if(m.k==='spy'){S.see['s'+p.id]={a:guard(S,p),r:pool(S,p),t:S.t,w:wallOf(S,p),f:fortOf(S,p),l:loyOf(S,p)};say(S,`O batedor voltou de ${p.n}`);return}
+  const ow=o.own&&vil(S,o.own);if(ow&&peace(S,ow.G)){S.mv.push({...m,k:'back',left:m.tot});return}
+  const seed=Math.floor(hs(p.id,S.sq,S.map+Math.floor(S.t))*1e9),h=i=>hs(seed,i,7),foe=guard(S,p),fx=[],bar=p.t==='bar';let r,wl=wallOf(S,p),fo=fortOf(S,p),loy=loyOf(S,p);
+  if(wl&&m.a.ari){const d=Math.min(wl,Math.floor(m.a.ari/(1.5+wl*.35)));if(d){fx.push(`Os aríetes derrubaram a muralha do nível ${wl} para o ${wl-d}.`);wl-=d}else fx.push('Os aríetes não bastaram para abalar a muralha.')}
+  if(!sum(foe))r={w:0,z:[m.a,foe],a:[m.a,foe],g:p.g,s:null};
+  else r=clash({tribe:S.tribe,army:m.a,form:m.f},{tribe:bar?'bar':ow?ow.tribe+'2':'fera',army:foe,form:bar||ow?FK[Math.floor(h(1)*3)]:'cun',hx:1+.04*wl},p.g,seed);
+  let loot=null,own=o.own,sl=o.sl,conq=false;const pl=pool(S,p),A={...r.z[0]};
+  if(r.w===0){
+    if(bar){S.best=Math.max(S.best,p.l);
+      if(A.cat){const tg=S.see['s'+p.id]?m.tg:h(2)<.5?'fo':'qu';if(tg==='fo'&&fo){const d=Math.min(fo,Math.floor(A.cat/2));fx.push(d?`As catapultas derrubaram o Fortim do nível ${fo} para o ${fo-d}.`:'É preciso pelo menos 2 catapultas para abalar o Fortim.');fo-=d}else{sl=1;fx.push('As catapultas destruíram o quartel deles. As tropas vão demorar o dobro para voltar.')}}
+      if(A.lid){if(fo)fx.push('Enquanto o Fortim estiver de pé, a lealdade não cai.');else{const d=25+Math.floor(h(3)*11);loy=Math.max(0,loy-d);fx.push(`A lealdade caiu ${d} pontos e está em ${Math.floor(loy)}.`);if(loy<=0&&S.G.vs.length<MAXV)conq=true}}}
+    else if(owned(S).length<oasMax(S)){own=S.id;if(ow)say(ow,`${S.G.name} tomou o ${p.n}`)}
+    const f=Math.min(1,carry(A)/(pl*4));loot=Array(4).fill(Math.floor(pl*f))}
+  const T=S.t,n={a:r.z[1],t:T,own,sl};if(bar){Object.assign(n,{r:pl-(loot?loot[0]:0),wl,wt:T,fo,ft:T,loy,lt:T});if(r.w===0)S.see['s'+p.id]={a:r.z[1],r:n.r,t:T,w:wl,f:fo,l:loy}}
+  S.st[p.id]=n;
+  if(conq){const v=conquer(S,p,A);gain(v,loot);fx.push(`A aldeia é sua! O exército ficou lá, e ela agora se chama ${v.n}.`)}
+  report(S,{...r,who:p.n,l:p.l,loot,own:!bar&&own===S.id,fx,conq});if(!conq)say(S,`${r.w?'Derrota contra':'Vitória contra'} ${p.n}`);
+  if(!conq&&sum(A))S.mv.push({k:'back',id:p.id,a:A,loot,left:m.tot,tot:m.tot})}
+function raided(G){G.W.ev++;
+  const q=G.raid,S=G.vs.find(v=>v.id===q.v)||G.vs[0],p=site(S,q.id),seed=Math.floor(hs(p.id,G.sq,G.map+Math.floor(G.t))*1e9);G.raid=null;let r;const me=vec(k=>[k,S.un[k]]),fx=[];
+  if(q.a.ari&&S.lv.muralha){S.lv.muralha--;fx.push(`Os aríetes deles derrubaram sua Muralha para o nível ${S.lv.muralha}.`)}
+  if(!sum(me))r={w:1,z:[me,q.a],a:[me,q.a],g:'campo',s:null};
+  else r=clash({tribe:S.tribe,army:me,form:S.df,hx:(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1)},{tribe:'bar',army:q.a,form:FK[Math.floor(hs(seed,1,2)*2)]},'campo',seed);
+  for(const k of UK)S.un[k]=r.z[0][k];let loot=null;
+  if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
+  report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
+function nextEv(v,st){const r=rate(v),hungry=r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
+  if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)st=Math.min(st,m.left);
+  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);return st}
+function tick(S,st){const r=S._r;
+  for(let i=0;i<4;i++)S.r[i]=Math.max(0,Math.min(Math.max(cap(S,i),S.r[i]),S.r[i]+r[i]*st/3600));if(S.r[3]<1e-5)S.r[3]=0;
+  if(S._h){S.h+=st;if(S.h>=600-1e-3){S.h=0;const u=['cav','inf','arc','cat','ari','col','lid'].find(k=>S.un[k]);S.un[u]--;const m='Soldados desertaram de fome: ',a=(S.G.vs.length>1?S.n+': ':'')+m;if(S.msg[0]?.[1].startsWith(a))S.msg[0]=[S.t,a+(+S.msg[0][1].slice(a.length)+1)];else say(S,m+1)}}else S.h=0;
+  delete S._r;delete S._h;
+  const q=S.q[0];if(q&&(q.left-=st)<=1e-3){S.q.shift();S.lv[q.k]=Math.min(MAX,S.lv[q.k]+1);say(S,`${BD[q.k].n} chegou ao nível ${S.lv[q.k]}`)}
+  for(const b in S.tr){const o=S.tr[b][0];if(o&&(o.left-=st)<=1e-3){S.un[o.u]++;o.n--;o.left=o.per;if(!o.n){S.tr[b].shift();say(S,`Treino concluído: ${uname(S,o.u).toLowerCase()}`)}}}
+  if(CLI){for(const m of S.mv)m.left=Math.max(0,m.left-st);return}
+  const done=[];for(const m of S.mv)if((m.left-=st)<=1e-3)done.push(m);if(done.length){S.mv=S.mv.filter(m=>!done.includes(m));for(const m of done)arrive(S,m)}}
+function adv(W,dt){let g=0;const ps=CLI?W.players.filter(p=>p.full):W.players;
+  while(dt>1e-6&&g++<900000){let st=dt;const vs=ps.flatMap(p=>p.vs);for(const v of vs)st=nextEv(v,st);if(!CLI)for(const G of ps){if(G.raid)st=Math.min(st,G.raid.left);st=Math.min(st,Math.max(0,G.nr-W.t))}
+    st=Math.max(1e-4,st);dt-=st;W.t+=st;for(const v of vs)tick(v,st);
+    for(const G of ps){if(CLI){if(G.raid)G.raid.left=Math.max(0,G.raid.left-st);for(const i of G.inc||[])i.left=Math.max(0,i.left-st);continue}if(G.raid&&(G.raid.left-=st)<=1e-3)raided(G);if(W.t>=G.nr-1e-3)plan(G)}}}
+// quanto falta (em tempo de jogo) para o próximo combate ou chegada
+const nextStop=W=>Math.min(21600,...W.players.flatMap(G=>[G.raid?G.raid.left:1e9,G.nr-W.t,...G.vs.flatMap(v=>v.mv.map(m=>m.left))]));
+// ===== ordens dos jogadores: tudo é conferido aqui, no servidor =====
+const has=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k),int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
+const troops=(S,a,ks)=>{const o={};for(const k of ks){const n=a?.[k]||0;if(!int(n,0,S.un[k]))return null;if(n)o[k]=n}return o};
+const OPS={
+up:(S,o)=>!has(BD,o.k)?'Prédio inválido':block(S,o.k)||(build(S,o.k),''),
+tr:(S,o)=>has(UN,o.u)&&int(o.n,1,50)&&maxTrain(S,o.u)>=o.n&&train(S,o.u,o.n)?'':'Não dá para treinar agora',
+cancel:(S,o)=>int(o.i,0,9)&&S.q[o.i]?.k===o.k?(cancel(S,o.i),''):'Essa obra já acabou',
+swap(S,o){if(!int(o.g,0,3)||!int(o.t,0,3)||o.g===o.t||![100,500].includes(o.n)||!S.lv.mercado)return'Troca inválida';const q=Math.round(o.n*fee(S));if(S.r[o.g]<o.n||S.r[o.t]+q>cap(S,o.t))return'Faltam recursos ou espaço';S.r[o.g]-=o.n;S.r[o.t]+=q;return''},
+voc(S,o){if(S.voc||S.lv.sede<3||!has(VC,o.k))return'Vocação inválida';S.voc=o.k;say(S,'Vocação escolhida: '+VC[o.k].n);return''},
+df(S,o){if(!has(BT.F,o.k))return'Formação inválida';S.df=o.k;return''},
+goal(S){const g=GO[S.goal];if(!g||!S.G.vs.some(g[1]))return'Objetivo ainda não cumprido';S.goal++;for(let i=0;i<4;i++)S.r[i]+=g[2];return''},
+att(S,o){const a=troops(S,o.a,UK);if(!a||!has(BT.F,o.f))return'Ataque inválido';const tg=typeof o.tg==='string'?o.tg.slice(0,12):'';
+  if(o.tv!==undefined){const D=vil(S,o.tv);return!D?'Alvo inválido':whyV(S,D,a)||(sendV(S,D,a,o.f,tg)?'':'Não deu para atacar')}
+  const p=int(o.id,0,99)&&site(S,o.id);return!p||!live(S,p)?'Alvo inválido':why(S,p,a)||(send(S,p,a,o.f,tg==='qu'?'qu':'fo')?'':'Não deu para atacar')},
+spy(S,o){if(o.tv!==undefined){const D=vil(S,o.tv);return D&&scoutV(S,D)?'':'Não deu para mandar o batedor'}const p=int(o.id,0,99)&&site(S,o.id);return p&&live(S,p)&&scout(S,p)?'':'Não deu para mandar o batedor'},
+rec(S,o){const m=int(o.i,0,99)&&S.mv[o.i];if(!m||m.k!==o.k||Math.abs(m.tot-o.tot)>1)return'Essa marcha já chegou';recall(S,o.i);return''},
+drop(S,o){const s=int(o.id,0,99)&&S.st[o.id];if(!s||s.own!==S.id)return'Este oásis não é desta aldeia';S.st[o.id]={a:{},t:S.t};return''},
+fund:(S,o)=>!int(o.x,0,20)||!int(o.y,0,20)?'Sítio inválido':whySet(S,o.x,o.y)||(settle(S,o.x,o.y),''),
+mov(S,o){const v=vil(S,o.to),a=troops(S,o.a,Object.keys(UN));return v&&v.G===S.G&&v!==S&&a&&moveTo(S,v,a)?'':'Não deu para mandar tropas'},
+cart(S,o){const v=vil(S,o.to);if(!v||v===S||!(v.G===S.G||ally(S.G,v.G)))return'Só para aldeias suas ou do aliado';return Array.isArray(o.res)&&o.res.length===4&&o.res.every(n=>int(n,0,1e6))&&cart(S,v,o.res)?'':'Não deu para mandar recursos'},
+seen(S,o){const r=S.rep.find(r=>r.id===o.id);if(r)r.seen=1;return''},
+pact(S,o){const A=S.G,B=pl(S,o.p);if(!B||B===A)return'Jogador inválido';if(A.ally)return'Você já tem um pacto';if(B.ally)return`${B.name} já tem um pacto`;
+  if(A.asks.includes(B.id)){A.ally=B.id;B.ally=A.id;A.asks=[];B.asks=[];say(A.vs[0],`Pacto fechado com ${B.name}`);say(B.vs[0],`${A.name} aceitou o pacto`)}else if(!B.asks.includes(A.id)){B.asks.push(A.id);say(B.vs[0],`${A.name} propôs um pacto`)}return''},
+unpact(S){const A=S.G,B=pl(S,A.ally);if(!B)return'Você não tem pacto';A.ally=B.ally=null;A.tr[B.id]=B.tr[A.id]=S.t+DAY/2;say(A.vs[0],`Você rompeu o pacto com ${B.name}`);say(B.vs[0],`${A.name} rompeu o pacto. Ataques liberados em 12 horas`);return''}};
+function plan(G){G.W.ev++;const h=hs(Math.floor(G.t)+G.slot*977,G.sq,G.map),d=G.t/DAY,S=G.vs[Math.floor(hs(9+G.slot,G.sq,Math.floor(G.t))*G.vs.length)];G.nr=G.t+(30+h*20)*3600;if(G.raid)return;
+  const top=Math.min(5,2+Math.floor(d/6)),c=world(G.map).sites.filter(p=>p.t==='bar'&&live(S,p)&&p.l<=top&&p.l>=top-1).sort((a,b)=>dist(S,a)-dist(S,b)).slice(0,6),p=c[Math.floor(hs(3+G.slot,G.sq,Math.floor(G.t))*c.length)];if(!p)return;
+  const f=Math.min(1.35,.5+.035*d)*(S.first?1:.6),b=base(S,p),t=Math.max(4*3600,dist(S,p)/4*3600),a=vec(k=>[k,Math.ceil(b[k]*f)]);if(p.l>3)a.ari=p.l-2;G.raid={id:p.id,v:S.id,a,left:t,tot:t};say(S,`${p.n} marcha contra ${S.n}`)}
+// ===== dica do momento =====
+function tip(S){if(S.G.inc?.some(i=>i.to===S.id))return'Outro jogador está vindo te atacar. Decida logo: treinar e defender, ou tirar tropas e recursos daqui.';const r=rate(S),n=home(S),lo=[0,1,2,3].filter(i=>S.r[i]>=cap(S,i)-1);
+  if(S.G.raid?.v===S.id)return n<sum(S.G.raid.a)?'Vem ataque aí e eles são mais que você. Treine o que der, deixe as tropas em casa e gaste os recursos antes que levem.':'Vem ataque aí. Mantenha as tropas em casa até a luta acabar.';
+  if(r[3]<0)return'Seu trigo está caindo. Evolua a Fazenda antes de treinar mais gente.';
+  if(lo.length>1)return`${RN[lo[0]]} e ${RN[lo[1]].toLowerCase()} estão cheios e se perdendo. Gaste numa obra ou evolua o ${lo.includes(3)&&lo.length<3?'Celeiro':'Armazém'}.`;
+  if(lo.length)return`${RN[lo[0]]} no limite: tudo que passar se perde. ${S.lv.mercado?'Troque no Mercado ou gaste numa obra.':'Gaste numa obra.'}`;
+  if(!S.q.length)return'Ninguém está construindo. Deixe sempre uma obra andando, e as demoradas para a hora de dormir.';
+  if(S.lv.sede<3)return'No começo, evolua os quatro campos de recursos juntos. Produção cedo rende a partida toda.';
+  if(!S.voc)return'Toque na Sede e escolha a vocação. Fartura ajuda quem está começando.';
+  if(!S.lv.quartel)return'Construa o Quartel. Os bárbaros começam a atacar no dia 5.';
+  if(n<15)return'Junte uns 15 soldados antes do primeiro ataque, e mande um batedor na frente.';
+  if(!owned(S).length&&oasMax(S))return'Você já pode dominar um oásis. Comece pelo nível 1 do recurso que mais falta.';
+  if(S.lv.muralha<S.lv.sede-3)return'Sua Muralha ficou para trás. Cada nível poupa soldados na defesa.';
+  if(S.un.col>=3)return'Seus colonizadores estão prontos. Abra o Mapa e toque num sítio vazio para fundar outra aldeia.';
+  if(S.un.lid)return'Leve o líder com escolta forte. Se ele morrer, você perde tudo o que gastou nele.';
+  if(S.lv.sede>=7&&!S.lv.residencia)return'Construa a Residência para treinar colonizadores e fundar outra aldeia.';
+  return'Nunca mande todo o exército de uma vez. Deixe sempre gente em casa para defender.'}
+const GUIDE=[['Primeiros dias',['Evolua Bosque, Barreiro, Mina e Fazenda até o nível 3 antes de gastar com tropas.','Siga o objetivo no quadro branco: o prêmio paga boa parte da próxima obra.','A fila aceita duas obras. Antes de sair, deixe a mais demorada por último.','Os bárbaros só atacam a partir do dia 5. Use esse tempo para levantar o Quartel e a Muralha.']],
+['Trigo e exército',['Cada soldado come para sempre, até durante a marcha. Antes de treinar, veja quanto trigo sobra por hora.','Lanceiro vence cavaleiro, cavaleiro vence arqueiro e arqueiro vence lanceiro. Misture os três.','Se o trigo acabar, um soldado deserta a cada 10 minutos.']],
+['Atacar bem',['Mande um batedor primeiro. Ele custa pouco e evita perder o exército no escuro.','Ataque com pelo menos o dobro de soldados. Com vantagem pequena, você vence e perde metade.','Na floresta, flechas e cavalos rendem menos. Em campo aberto, a cavalaria bate mais.','O exército anda na velocidade do mais lento. Leve aríete e catapulta só quando precisar.']],
+['Defender',['Perdeu a defesa? Levam até 60% dos recursos. Gaste tudo antes de o ataque chegar.','Tropa fora de casa não defende. Você pode recuar uma marcha que ainda não chegou.','A formação de defesa fica no painel da Muralha.']],
+['Crescer',['Sede 7 libera a Residência. Três colonizadores fundam uma aldeia num sítio vazio.','Escolha o terreno: floresta dá 20% a mais de madeira, neve de ferro e campo de trigo.','Para conquistar um clã: derrube o Fortim com catapultas e depois ataque várias vezes com o líder até a lealdade zerar.','A lealdade sobe 1 ponto por hora. Conquiste clãs perto de casa, para voltar logo.']],
+['Jogar com o grupo',['Nos primeiros 5 dias ninguém pode atacar outro jogador. Quem está protegido também não ataca.','Um pacto vale entre dois jogadores: vocês não se atacam e podem trocar recursos. Romper leva 12 horas.','Sua primeira aldeia nunca é conquistada, mas pode ser saqueada. As outras podem trocar de dono.','Para conquistar a aldeia de alguém, derrube a Residência com catapultas e ataque com o líder.','Mande batedor antes de brigar com um jogador. Ele mostra tropas, recursos e prédios, mas é visto.']]];
+
+
+
+const te = new TextEncoder(), hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+const token = n => hex(crypto.getRandomValues(new Uint8Array(n)));
+const sha = async t => hex(await crypto.subtle.digest('SHA-256', te.encode(t)));
+async function lock(pass, salt) {
+  const k = await crypto.subtle.importKey('raw', te.encode(pass), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: te.encode(salt), iterations: 100000 }, k, 256));
+}
+const same = (a, b) => { if (a.length !== b.length) return false; let d = 0; for (let i = 0; i < a.length; i++) d |= a.charCodeAt(i) ^ b.charCodeAt(i); return !d };
+const okName = n => typeof n === 'string' && /^[\p{L}\p{N}][\p{L}\p{N} _-]{0,12}[\p{L}\p{N}]$/u.test(n);
+const okPass = p => typeof p === 'string' && p.length >= 8 && p.length <= 72;
+const okCode = c => typeof c === 'string' && /^[\p{L}\p{N} _-]{4,30}$/u.test(c);
+const SESS = 60 * 86400e3, HARD = 10, WAIT = 10 * 60e3;
+
+export class Mundo extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    ctx.blockConcurrencyWhile(async () => {
+      this.C = await ctx.storage.get('contas') || { code: null, adm: null, acc: {}, ses: {}, n: 1 };
+      const w = await ctx.storage.get('mundo'); this.W = w ? bind(JSON.parse(w)) : null; this.saved = Date.now(); this.bad = new Map();
+    });
+  }
+  // avança o mundo até agora
+  async run(force) {
+    const W = this.W, now = Date.now(); if (!W) return;
+    const ev = W.ev;
+    if (W.start) { const dt = Math.max(0, now - W.last) / 1000 * W.speed; if (dt > 0) { adv(W, dt); W.last = now } }
+    if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
+  }
+  async keep() {
+    const W = this.W, s = JSON.stringify(W); this.saved = Date.now(); await this.ctx.storage.put('mundo', s);
+    const d = Math.floor(this.saved / 86400e3); if (W.bk !== d) { W.bk = d; await this.ctx.storage.put('copia' + d % 3, s) }
+    if (W.start) await this.ctx.storage.setAlarm(this.saved + Math.max(5, nextStop(W) / W.speed + .5) * 1000);
+  }
+  async alarm() { await this.run(true) }
+  account(name) { const k = name.toLocaleLowerCase('pt-BR'); return Object.values(this.C.acc).find(a => a.name.toLocaleLowerCase('pt-BR') === k) }
+  async login(id, extra = {}) {
+    const t = token(32), now = Date.now(), S = this.C.ses; for (const h in S) if (S[h].exp < now) delete S[h];
+    S[await sha(t)] = { id, exp: now + SESS }; await this.ctx.storage.put('contas', this.C);
+    return { body: this.view(id), cookie: `sessao=${t}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESS / 1000}` };
+  }
+  // o que cada jogador pode ver: tudo dele, e só o que é público dos outros
+  view(id) {
+    const W = this.W, G = W.players.find(p => p.id === id), adm = this.C.adm === id; if (!G) return { erro: 'Sua conta não está nesta rodada.' };
+    const { nr, ...eu } = G, mine = new Set(G.vs.map(v => v.id)), st = {};
+    for (const i in W.st) { const o = W.st[i], p = {}; for (const k of ['own', 'vil', 'loy', 'lt']) if (o[k] !== undefined) p[k] = o[k]; if (Object.keys(p).length) st[i] = p }
+    const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, to: m.tv, left: m.left, tot: m.tot }))));
+    return {
+      eu, inc, adm, W: {
+        t: W.t, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
+        players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, ally: p.ally, pedi: p.asks.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
+      }
+    };
+  }
+  async who(req) {
+    const t = /(?:^|;\s*)sessao=([0-9a-f]{64})/.exec(req.headers.get('cookie') || '')?.[1]; if (!t) return null;
+    const h = await sha(t), s = this.C.ses[h]; return s && s.exp > Date.now() && this.C.acc[s.id] ? { id: s.id, h } : null;
+  }
+  blocked(k) { const b = this.bad.get(k); return b && b.n >= HARD && Date.now() - b.t < WAIT }
+  miss(k) { const b = this.bad.get(k), now = Date.now(); if (this.bad.size > 5000) this.bad.clear(); this.bad.set(k, b && now - b.t < WAIT ? { n: b.n + 1, t: now } : { n: 1, t: now }) }
+  async addAccount(o) {
+    const id = 'j' + this.C.n++, salt = token(16); const hash = await lock(o.senha, salt);
+    if (this.account(o.nome)) return null;
+    if (!newPlayer(this.W, id, o.nome, o.tribo)) return null;
+    this.C.acc[id] = { id, name: o.nome, tribe: o.tribo, salt, hash }; return id;
+  }
+  async fetch(req) {
+    const send = (b, st = 200, ck) => new Response(JSON.stringify(b), { status: st, headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store', ...(ck ? { 'set-cookie': ck } : {}) } });
+    let o; try { const t = await req.text(); if (t.length > 4000) throw 0; o = JSON.parse(t); if (!o || typeof o !== 'object') throw 0 } catch { return send({ erro: 'Pedido inválido' }, 400) }
+    const ip = 'ip:' + (req.headers.get('cf-connecting-ip') || '?'), C = this.C;
+    await this.run();
+    if (o.a === 'info') return send({ criado: !!C.adm, n: this.W ? this.W.map % 10 : 0, jogadores: this.W?.players.length || 0, vagas: this.W ? this.W.map % 10 - this.W.players.length : 0 });
+    if (o.a === 'fundar' || o.a === 'criar') {
+      if (this.blocked(ip)) return send({ erro: 'Muitas tentativas. Espere 10 minutos.' });
+      if (o.a === 'fundar' ? C.adm : !C.adm) return send({ erro: o.a === 'fundar' ? 'Este mundo já tem dono. Recarregue a página.' : 'O mundo ainda não foi criado.' });
+      if (!okName(o.nome)) return send({ erro: 'O nome precisa ter de 2 a 14 letras ou números.' });
+      if (!okPass(o.senha)) return send({ erro: 'A senha precisa ter pelo menos 8 letras.' });
+      if (o.tribo !== 'vik' && o.tribo !== 'rom') return send({ erro: 'Escolha uma tribo.' });
+      if (!okCode(o.codigo)) return send({ erro: 'O código precisa ter de 4 a 30 letras ou números.' });
+      if (o.a === 'criar') {
+        if (o.codigo.toLowerCase() !== C.code.toLowerCase()) { this.miss(ip); return send({ erro: 'Código do grupo errado.' }) }
+        if (this.account(o.nome)) return send({ erro: 'Esse nome já existe. Escolha outro.' });
+        if (this.W.players.length >= this.W.map % 10) return send({ erro: 'As vagas acabaram.' });
+      } else {
+        if (!int(o.n, 2, 8) || ![1, 3].includes(o.speed)) return send({ erro: 'Configuração inválida.' });
+        C.adm = 'j' + C.n; C.code = o.codigo; this.W = bind(newWorld(Math.floor(Math.random() * 1e7) + 1, o.n, o.speed));
+      }
+      const id = await this.addAccount(o); if (!id) return send({ erro: 'Não deu para criar a conta. Tente outro nome.' });
+      await this.keep(); const r = await this.login(id); return send(r.body, 200, r.cookie);
+    }
+    if (o.a === 'entrar') {
+      const nm = typeof o.nome === 'string' ? o.nome.trim() : '', k = 'n:' + nm.toLowerCase().slice(0, 20); if (this.blocked(ip) || this.blocked(k)) return send({ erro: 'Muitas tentativas. Espere 10 minutos.' });
+      const a = this.account(nm), h = okPass(o.senha) ? await lock(o.senha, a?.salt || 'x') : ''; if (!a || !same(h, a.hash)) { this.miss(ip); this.miss(k); return send({ erro: 'Nome ou senha errados.' }, 401) }
+      this.bad.delete(k); const r = await this.login(a.id); return send(r.body, 200, r.cookie);
+    }
+    const me = await this.who(req); if (!me) return send({ erro: 'Entre de novo.' }, 401);
+    const W = this.W, G = W.players.find(p => p.id === me.id), adm = C.adm === me.id;
+    if (o.a === 'sair') { delete C.ses[me.h]; await this.ctx.storage.put('contas', C); return send({ ok: 1 }, 200, 'sessao=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0') }
+    if (o.a === 'op') {
+      if (!W.start) return send({ erro: 'A rodada ainda não começou.' });
+      const S = G?.vs.find(v => v.id === o.v); if (!S || !Object.hasOwn(OPS, o.op)) return send({ erro: 'Essa aldeia não é mais sua.', ...this.view(me.id) });
+      const erro = OPS[o.op](S, o.o && typeof o.o === 'object' ? o.o : {}); if (!erro) await this.keep(); return send({ ...this.view(me.id), ...(erro ? { erro } : {}) });
+    }
+    if (o.a === 'tribo' && !W.start && (o.tribo === 'vik' || o.tribo === 'rom')) { G.tribe = C.acc[me.id].tribe = o.tribo; await this.keep(); await this.ctx.storage.put('contas', C) }
+    if (['iniciar', 'senha', 'reiniciar'].includes(o.a)) {
+      if (!adm) return send({ erro: 'Só o administrador pode fazer isso.' });
+      if (o.a === 'iniciar' && !W.start) { W.start = W.last = Date.now(); await this.keep() }
+      if (o.a === 'senha') { const a = C.acc[String(o.p)]; if (!a || a.id === me.id) return send({ erro: 'Jogador inválido' }); const p = token(5); a.salt = token(16); a.hash = await lock(p, a.salt); for (const h in C.ses) if (C.ses[h].id === a.id) delete C.ses[h]; await this.ctx.storage.put('contas', C); return send({ ...this.view(me.id), senha: p, nome: a.name }) }
+      if (o.a === 'reiniciar') {
+        const l = Object.values(C.acc); if (!int(o.n, 2, 8) || ![1, 3].includes(o.speed)) return send({ erro: 'Configuração inválida.' }); if (o.n < l.length) return send({ erro: `Já existem ${l.length} contas. Escolha pelo menos ${l.length} vagas.` });
+        await this.ctx.storage.put('anterior', JSON.stringify(W)); this.W = bind(newWorld(Math.floor(Math.random() * 1e7) + 1, o.n, o.speed)); for (const a of l) newPlayer(this.W, a.id, a.name, a.tribe); await this.ctx.storage.deleteAlarm(); await this.keep();
+      }
+    }
+    return send(this.view(me.id));
+  }
+}
+
+const CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src data: blob:; connect-src 'self'; form-action 'none'; base-uri 'none'; frame-ancestors 'none'";
+export default {
+  async fetch(req, env) {
+    const u = new URL(req.url);
+    if (u.pathname === '/api') {
+      if (req.method !== 'POST' || !(req.headers.get('content-type') || '').startsWith('application/json')) return new Response('Não', { status: 405 });
+      const og = req.headers.get('origin'); if (og && og !== u.origin) return new Response('Não', { status: 403 });
+      return env.MUNDO.get(env.MUNDO.idFromName('mundo')).fetch(req);
+    }
+    if (u.pathname !== '/') return new Response('Não encontrado', { status: 404 });
+    return new Response(html, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'content-security-policy': CSP, 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' } });
+  }
+};
