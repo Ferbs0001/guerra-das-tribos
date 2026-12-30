@@ -100,11 +100,12 @@ oficina:{n:'Oficina',c:[260,220,300,90],s:1000,x:116,y:140,q:['quartel',5],d:'Mo
 residencia:{n:'Residência',c:[400,420,300,180],s:1400,x:286,y:140,q:['sede',7],d:'Forma colonizadores para fundar aldeias e, no nível 5, o líder que conquista as dos outros.'},
 prm:{n:'Ponto de Reunião',c:[110,160,90,70],s:200,x:200,y:190,d:'De onde as tropas saem. Níveis altos revelam os atacantes e melhoram a mira das catapultas.'},
 tes:{n:'Tesouraria',c:[180,200,190,80],s:500,x:200,y:88,q:['sede',5],d:'Guarda um artefato. O nível 5 recebe os pequenos, o nível 10 os grandes.'},
+mar:{n:'Maravilha',c:[300,320,300,150],s:6400,x:200,y:42,q:['sede',8],d:'A obra que encerra o mundo. Exige uma Planta da Maravilha na sua aliança. Quem chegar ao nível 10 vence.'},
 muralha:{n:'Muralha',c:[60,150,40,20],s:400,x:200,y:306,d:'Cada nível deixa seus soldados 6% mais resistentes quando a aldeia é atacada.'}};
 const BK=Object.keys(BD),MAX=10;
 // Ponto de Reunião: sem ele as tropas não saem
 const SEMPRM='Construa o Ponto de Reunião para enviar tropas';
-const MIRA={rec:['bosque','barreiro','mina','fazenda'],infra:['sede','armazem','celeiro','mercado','residencia','tes'],mil:['quartel','estabulo','oficina','prm']};
+const MIRA={rec:['bosque','barreiro','mina','fazenda'],infra:['sede','armazem','celeiro','mercado','residencia','tes','mar'],mil:['quartel','estabulo','oficina','prm']};
 const miras=l=>l>=8?[...MIRA.rec,...MIRA.infra,...MIRA.mil]:l>=5?[...MIRA.rec,...MIRA.infra]:l>=2?MIRA.rec:[];
 const DOIS=20,CANCELA=90;
 const cancelavel=(S,m)=>['go','set','apo','spy','art'].includes(m.k)&&!m.st&&m.sent!==undefined&&(S.t-m.sent)/S.W.speed<=CANCELA;
@@ -123,7 +124,7 @@ const desafios=S=>{const l=G2.map((g,i)=>i).filter(i=>!S.G.got.includes(i)),ok=i
 // ===== Plus: fila de obras paga com moedas =====
 const MOEDAS=1000,PLUS=100,MAXF=10;
 const prox=(S,k)=>nextLv(S,k)+S.fila.filter(x=>x===k).length;
-function whyFila(S,k){if(!S.G.plus)return'Ative o Plus para usar a fila';if(S.fila.length>=MAXF)return`A fila comporta ${MAXF} obras`;const l=prox(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&prox(S,q[0])-1<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;if(k!=='sede'&&l>prox(S,'sede')+1)return`Exige Sede nível ${l-2}`;return S.G.moedas<1?'Sem moedas':''}
+function whyFila(S,k){if(!S.G.plus)return'Ative o Plus para usar a fila';if(k==='mar'){const w=whyMar(S);if(w)return w}if(S.fila.length>=MAXF)return`A fila comporta ${MAXF} obras`;const l=prox(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&prox(S,q[0])-1<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;if(k!=='sede'&&l>prox(S,'sede')+1)return`Exige Sede nível ${l-2}`;return S.G.moedas<1?'Sem moedas':''}
 function runFila(S){while(S.q.length<2){let ok=false;for(let i=0;i<S.fila.length;i++){const k=S.fila[i];if(nextLv(S,k)>MAX){S.fila.splice(i--,1);S.G.moedas++;continue}const w=block(S,k);if(!w){S.fila.splice(i,1);build(S,k);ok=true;break}if(w==='Faltam recursos')break}if(!ok)break}}
 function filaWait(S,r){if(S.q.length<2)for(const k of S.fila){if(block(S,k)!=='Faltam recursos')continue;return Math.max(.05,...cost(k,nextLv(S,k)).map((c,i)=>c>S.r[i]?(r[i]>0?(c-S.r[i])/r[i]*3600+.05:1e9):0))}return 1e9}
 const foge=S=>!!S.G.plus&&S.ev!==false&&home(S)>0;
@@ -139,7 +140,9 @@ const ucost=(S,u)=>UN[u].c.map(c=>Math.round(c*TR[S.tribe].cost*(u==='col'?S.G.v
 const utime=(S,u)=>UN[u].s*.92**(S.lv[UN[u].b]-1)*(S.voc==='war'?.7:1)*(1-bon(S,'treino'));
 const power=S=>{let a=0,d=0;for(const u in UN){a+=S.un[u]*UN[u].a*TR[S.tribe].atk;d+=S.un[u]*UN[u].h*TR[S.tribe].hp}d=(d+40*S.lv.muralha)*(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1);return[Math.round(a),Math.round(d)+(S.bicho?10:0)]};
 const can=(S,c)=>c.every((n,i)=>S.r[i]>=n),pay=(S,c,m=-1)=>c.forEach((n,i)=>S.r[i]=Math.min(cap(S,i),S.r[i]+m*n));
-function block(S,k){const l=nextLv(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&S.lv[q[0]]<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;
+const temPlanta=S=>(S.W.art?.l||[]).some(a=>{if(a.k!=='planta'||a.v==null||S.t<a.on)return false;const G=vil(S,a.v)?.G;return!!G&&(G===S.G||ally(S.G,G))});
+const whyMar=S=>{if(!temPlanta(S))return'Sua aliança precisa de uma Planta da Maravilha';const o=S.G.vs.find(v=>v!==S&&(v.lv.mar||v.q.some(x=>x.k==='mar')||v.fila.includes('mar')));return o?`Sua Maravilha fica em ${o.n}`:''};
+function block(S,k){const l=nextLv(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(k==='mar'){const w=whyMar(S);if(w)return w}if(q&&S.lv[q[0]]<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;
   if(k!=='sede'&&l>S.lv.sede+2)return`Exige Sede nível ${l-2}`;if(S.q.length>1)return'Fila de obras cheia';const c=cost(k,l);
   if(c.some((n,i)=>n>cap(S,i)))return c[3]>cap(S,3)?'Celeiro pequeno demais':'Armazém pequeno demais';return can(S,c)?'':'Faltam recursos'}
 function say(S,m){if(S.G.vs.length>1&&!m.includes(S.n))m=S.n+': '+m;S.msg.unshift([S.t,m]);S.msg.length=Math.min(S.msg.length,5)}
@@ -171,7 +174,7 @@ function world(seed){
 const WK=['t','map','st','sq'],GK=['tribe','rep','best','goal','msg','raid','nr','see'],MAXV=4,PROT=5*DAY;
 const UK=['inf','arc','cav','ari','cat','lid','her'];let CLI=false;
 const acc=(o,ks,t)=>{for(const k of ks)Object.defineProperty(o,k,{get:()=>t[k],set:v=>{t[k]=v}});return o};
-function bind(W){W.bg??=W.t;const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un){v.un.esp??=0;v.un.her??=0}if(v.lv){v.lv.prm??=0;v.lv.tes??=0}});Object.defineProperty(G,'P',{value:P,configurable:true})}W.art??={at:W.t+ART_DIAS*DAY,l:null};return W}
+function bind(W){W.bg??=W.t;const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.pa??=0;G.pd??=0;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un){v.un.esp??=0;v.un.her??=0}if(v.lv){v.lv.prm??=0;v.lv.tes??=0;v.lv.mar??=0}});Object.defineProperty(G,'P',{value:P,configurable:true})}W.art??={at:W.t+ART_DIAS*DAY,l:null};return W}
 function fill(v){for(const k of BK)v.lv[k]??=0;for(const u in UN)v.un[u]??=0;v.tr??={};for(const b of['quartel','estabulo','oficina','residencia'])v.tr[b]??=[];v.q??=[];v.mv??=[];v.fila??=[];v.h??=0;v.voc??=null;v.df??='def';return v}
 const newWorld=(seed,n,speed)=>({v:1,map:seed*10+n,t:0,st:{},sq:1,nid:1,ev:0,speed,start:null,players:[]});
 const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined||['sede','armazem','celeiro'].includes(k)?1:0]));
@@ -251,7 +254,7 @@ function arriveV(S,m){
   if(!m.raid&&D.lv.muralha&&m.a.ari){const w=D.lv.muralha,d=Math.min(w,Math.floor(m.a.ari/(1.5+w*.35)));D.lv.muralha-=d;fx.push(d?`Os aríetes derrubaram a Muralha do nível ${w} para o ${w-d}.`:'Os aríetes não bastaram para abalar a Muralha.')}
   if(!sum(me))r={w:0,z:[m.a,me],a:[m.a,me],g:'campo',s:null};
   else r=clash({tribe:S.tribe,army:m.a,form:m.f,hr:m.a.her&&heroi(A0)},{hr:donoHeroi(D,dd),tribe:D.tribe+'2',army:me,form:D.df,hx:(1+.06*D.lv.muralha)*(D.voc==='def'?1.3:1)*(1+bon(D,'forte'))},world(S.map).ter(D.x,D.y),seed);
-  if(m.raid)r=assalto(r);const A={...r.z[0]};xpDefesa(D,dd,r);xp(A0,m.a,r,1,fx);reparte(D,dd,r.z[1],ev);if(m.raid)fx.push('Foi um assalto: as tropas recuaram antes do fim (a animação mostra o combate inteiro).');
+  if(m.raid)r=assalto(r);const A={...r.z[0]};xpDefesa(D,dd,r);xp(A0,m.a,r,1,fx);A0.pa+=mortos(r,1);pontosDef(D,dd,mortos(r,0));reparte(D,dd,r.z[1],ev);if(m.raid)fx.push('Foi um assalto: as tropas recuaram antes do fim (a animação mostra o combate inteiro).');
   if(r.w===0){
     if(A.cat&&!m.raid){const alvos=m.two?[[m.tg,Math.ceil(A.cat/2)],[m.tg2,Math.floor(A.cat/2)]]:[[m.tg,A.cat]];alvos.forEach(([tg,q],j)=>{const l=aims(D,D.lv),k=l.includes(tg)?tg:l[Math.floor(h(2+j*5)*l.length)];if(k){const v=D.lv[k],d=Math.min(v-low(D,k),Math.floor(q/(1.5+v*.35)));D.lv[k]-=d;fx.push(d>0?`As catapultas derrubaram ${BD[k].n} do nível ${v} para o ${v-d}.`:`As catapultas não bastaram para abalar ${BD[k].n}.`)}})}
     if(A.lid&&!D.first&&!m.raid){if(D.lv.residencia)fx.push('Enquanto a Residência estiver de pé, a lealdade não cai.');else{const d=25+Math.floor(h(3)*11);D.loy=Math.max(0,loyV(D)-d);D.lt=S.t;fx.push(`A lealdade de ${D.n} caiu ${d} pontos e está em ${Math.floor(D.loy)}.`);if(D.loy<=0&&A0.vs.length<MAXV)conq=true}}
@@ -291,7 +294,7 @@ function arrive(S,m){S.W.ev++;
   if(!m.raid&&wl&&m.a.ari){const d=Math.min(wl,Math.floor(m.a.ari/(1.5+wl*.35)));if(d){fx.push(`Os aríetes derrubaram a muralha do nível ${wl} para o ${wl-d}.`);wl-=d}else fx.push('Os aríetes não bastaram para abalar a muralha.')}
   if(!sum(foe))r={w:0,z:[m.a,foe],a:[m.a,foe],g:p.g,s:null};
   else r=clash({tribe:S.tribe,army:m.a,form:m.f,hr:m.a.her&&heroi(S.G)},{tribe:bar?'bar':ow?ow.tribe+'2':'fera',army:foe,form:bar||ow?FK[Math.floor(h(1)*3)]:'cun',hx:1+.04*wl},p.g,seed);
-  if(m.raid)r=assalto(r);let loot=null,own=o.own,sl=o.sl,conq=false;const pl=pool(S,p),A={...r.z[0]};xp(S.G,m.a,r,1,fx);
+  if(m.raid)r=assalto(r);let loot=null,own=o.own,sl=o.sl,conq=false;const pl=pool(S,p),A={...r.z[0]};xp(S.G,m.a,r,1,fx);S.G.pa+=mortos(r,1);
   if(r.w===0){
     if(bar){S.best=Math.max(S.best,p.l);
       if(A.cat&&!m.raid){const tg=S.see['s'+p.id]?m.tg:h(2)<.5?'fo':'qu';if(tg==='fo'&&fo){const d=Math.min(fo,Math.floor(A.cat/2));fx.push(d?`As catapultas derrubaram o Fortim do nível ${fo} para o ${fo-d}.`:'É preciso pelo menos 2 catapultas para abalar o Fortim.');fo-=d}else{sl=1;fx.push('As catapultas destruíram o quartel deles. As tropas vão demorar o dobro para voltar.')}}
@@ -308,7 +311,7 @@ function raided(G){G.W.ev++;
   if(q.a.ari&&S.lv.muralha){S.lv.muralha--;fx.push(`Os aríetes deles derrubaram sua Muralha para o nível ${S.lv.muralha}.`)}
   if(!sum(me))r={w:1,z:[me,q.a],a:[me,q.a],g:'campo',s:null};
   else r=clash({hr:donoHeroi(S,dd),tribe:S.tribe,army:me,form:S.df,hx:(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1)*(1+bon(S,'forte'))},{tribe:'bar',army:q.a,form:FK[Math.floor(hs(seed,1,2)*2)]},'campo',seed);
-  xpRaid(S,dd,r);reparte(S,dd,r.z[0],ev);let loot=null;
+  xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);let loot=null;
   if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
   report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
 function nextEv(v,st){runFila(v);const r=rate(v),hungry=r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
@@ -318,18 +321,19 @@ function tick(S,st){const r=S._r;
   for(let i=0;i<4;i++)S.r[i]=Math.max(0,Math.min(Math.max(cap(S,i),S.r[i]),S.r[i]+r[i]*st/3600));if(S.r[3]<1e-5)S.r[3]=0;
   if(S._h){S.h+=st;if(S.h>=600-1e-3){S.h=0;const u=['cav','inf','arc','cat','ari','col','lid','esp','her'].find(k=>S.un[k]);if(u)S.un[u]--;const m='Soldados desertaram de fome: ',a=(S.G.vs.length>1?S.n+': ':'')+m;if(S.msg[0]?.[1].startsWith(a))S.msg[0]=[S.t,a+(+S.msg[0][1].slice(a.length)+1)];else say(S,m+1)}}else S.h=0;
   delete S._r;delete S._h;
-  const q=S.q[0];if(q&&(q.left-=st)<=1e-3){S.q.shift();S.lv[q.k]=Math.min(MAX,S.lv[q.k]+1);say(S,`${BD[q.k].n} chegou ao nível ${S.lv[q.k]}`)}
+  const q=S.q[0];if(q&&(q.left-=st)<=1e-3){S.q.shift();S.lv[q.k]=Math.min(MAX,S.lv[q.k]+1);say(S,`${BD[q.k].n} chegou ao nível ${S.lv[q.k]}`);if(q.k==='mar'&&S.lv.mar>=MAX&&!CLI&&!S.W.fim)fim(S)}
   for(const b in S.tr){const o=S.tr[b][0];if(o&&(o.left-=st)<=1e-3){S.un[o.u]++;o.n--;o.left=o.per;if(!o.n){S.tr[b].shift();say(S,`Treino concluído: ${uname(S,o.u).toLowerCase()}`)}}}
   if(CLI){for(const m of S.mv)m.left=Math.max(0,m.left-st);return}
   const done=[];for(const m of S.mv)if(!m.st&&(m.left-=st)<=1e-3)done.push(m);if(done.length){S.mv=S.mv.filter(m=>!done.includes(m));for(const m of done)arrive(S,m)}}
 function adv(W,dt){let g=0;const ps=CLI?W.players.filter(p=>p.full):W.players;
-  while(dt>1e-6&&g++<900000){let st=dt;const vs=ps.flatMap(p=>p.vs);for(const v of vs)st=nextEv(v,st);if(!CLI)for(const G of ps){if(G.raid)st=Math.min(st,G.raid.left);st=Math.min(st,Math.max(0,G.nr-W.t))}
+  while(dt>1e-6&&!W.fim&&g++<900000){let st=dt;const vs=ps.flatMap(p=>p.vs);for(const v of vs)st=nextEv(v,st);if(!CLI)for(const G of ps){if(G.raid)st=Math.min(st,G.raid.left);st=Math.min(st,Math.max(0,G.nr-W.t))}
     if(!CLI&&!W.art.l){if(W.t>=W.art.at-1e-3)surgir(W);else st=Math.min(st,W.art.at-W.t)}
+    if(!CLI&&W.art.l&&!W.art.plantas){const q=W.art.at+PLANTA_DIAS*DAY;if(W.t>=q-1e-3)surgirPlantas(W);else st=Math.min(st,q-W.t)}
     st=Math.max(1e-4,st);dt-=st;W.t+=st;for(const v of vs)tick(v,st);
     for(const G of ps){if(CLI){if(G.raid)G.raid.left=Math.max(0,G.raid.left-st);for(const i of G.inc||[])i.left=Math.max(0,i.left-st);continue}if(G.raid&&(G.raid.left-=st)<=1e-3)raided(G);if(W.t>=G.nr-1e-3)plan(G)}}
   for(const G of ps)for(const v of G.vs)runFila(v)}
 // quanto falta (em tempo de jogo) para o próximo combate ou chegada
-const nextStop=W=>Math.min(21600,W.art.l?1e9:Math.max(1,W.art.at-W.t),...W.players.flatMap(G=>[G.raid?G.raid.left:1e9,G.nr-W.t,...G.vs.flatMap(v=>v.mv.filter(m=>!m.st).map(m=>m.left))]));
+const nextStop=W=>Math.min(21600,W.art.plantas?1e9:Math.max(1,W.art.at+(W.art.l?PLANTA_DIAS*DAY:0)-W.t),...W.players.flatMap(G=>[G.raid?G.raid.left:1e9,G.nr-W.t,...G.vs.flatMap(v=>v.mv.filter(m=>!m.st).map(m=>m.left))]));
 // ===== ordens dos jogadores: tudo é conferido aqui, no servidor =====
 const has=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k),int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const troops=(S,a,ks)=>{const o={};for(const k of ks){const n=a?.[k]||0;if(!int(n,0,S.un[k]))return null;if(n)o[k]=n}return o};
@@ -378,25 +382,34 @@ const heroi=G=>G.hero&&{u:G.hero.u,l:nivel(G.hero)},nivel=h=>Math.min(20,Math.fl
 const vivo=G=>G.vs.some(v=>cntU(v,'her')>0),custoHeroi=G=>[300,320,350,250].map(c=>Math.round(c*(1+.25*nivel(G.hero))/5)*5);
 function donoHeroi(D,dd){const i=dd.gr.findIndex(g=>g.her);return i<0?undefined:heroi(i?dd.sup[i-1].v.G:D.G)}
 const mortos=(r,i)=>Math.max(0,sum(r.a[i])-sum(r.z[i]));
+// placar: inimigos derrubados atacando e defendendo (os reforços dividem os pontos pela tropa que tinham)
+function pontosDef(D,dd,perdas){const t=sum(dd.tot);if(!t)return;dd.gr.forEach((g,i)=>{const G=i?dd.sup[i-1].v.G:D.G;G.pd+=Math.round(perdas*sum(g)/t)})}
 function xp(G,a,r,inimigo,fx){if(!a.her||!G.hero)return;const antes=nivel(G.hero);G.hero.xp+=mortos(r,inimigo);if(!r.z[1-inimigo].her)fx?.push(`${G.hero.n}, o herói, caiu em combate.`);else if(nivel(G.hero)>antes)fx?.push(`${G.hero.n} chegou ao nível ${nivel(G.hero)}.`)}
 function xpGrupo(D,dd,sobr,perdas){dd.gr.forEach((g,i)=>{const G=i?dd.sup[i-1].v.G:D.G;if(g.her&&G.hero){G.hero.xp+=perdas;if(!sobr.her)carta(G,'Sentinelas',`${G.hero.n}, o seu herói, caiu defendendo ${D.n}.`)}})}
 const xpDefesa=(D,dd,r)=>xpGrupo(D,dd,r.z[1],mortos(r,0)),xpRaid=(S,dd,r)=>xpGrupo(S,dd,r.z[0],mortos(r,1));
 // ===== artefatos, como no Travian =====
 const ART_DIAS=7,ART_ESPERA=DAY,ART_TES=[5,10,10],ART_GUARDA=[3,5,6],ART_CAT=[8,17,22],ART_MULT=[1.2,2,3],ART_PISO=[80,150,220],ART_TAM=['pequeno','grande','único'],ART_MAX=2;
-const ART={bota:{n:'Botas do Mensageiro',d:f=>`Tropas andam ${String(1+2*f).replace('.',',')}x mais rápido`},dieta:{n:'Caldeirão sem Fundo',d:f=>`Tropas comem ${f*100}% menos trigo`},treino:{n:'Tambor de Guerra',d:f=>`Tropas treinam em ${f*100}% menos tempo`},forte:{n:'Escudo dos Antigos',d:f=>`Defesa ${f*100}% mais resistente`},aguia:{n:'Olhos de Águia',d:()=>'Batedores 3x mais fortes e o Ponto de Reunião mostra os tipos de tropa de todo ataque'}};
-const artF=a=>a.sz===2?.5:.25,artNome=a=>`${ART[a.k].n} (${ART_TAM[a.sz]})`,artDe=(W,v)=>(W.art?.l||[]).find(a=>a.v===v);
+const ART={bota:{n:'Botas do Mensageiro',d:f=>`Tropas andam ${String(1+2*f).replace('.',',')}x mais rápido`},dieta:{n:'Caldeirão sem Fundo',d:f=>`Tropas comem ${f*100}% menos trigo`},treino:{n:'Tambor de Guerra',d:f=>`Tropas treinam em ${f*100}% menos tempo`},forte:{n:'Escudo dos Antigos',d:f=>`Defesa ${f*100}% mais resistente`},aguia:{n:'Olhos de Águia',d:()=>'Batedores 3x mais fortes e o Ponto de Reunião mostra os tipos de tropa de todo ataque'},planta:{n:'Planta da Maravilha',d:()=>'Permite à sua aliança construir a Maravilha'}};
+const PLANTA_DIAS=7,artF=a=>a.sz===2?.5:.25,artNome=a=>a.k==='planta'?ART[a.k].n:`${ART[a.k].n} (${ART_TAM[a.sz]})`,artDe=(W,v)=>(W.art?.l||[]).find(a=>a.v===v);
 // o pequeno vale na aldeia da Tesouraria; o grande e o único, na conta toda. Efeitos iguais não somam
 function bon(S,k){let m=0;for(const a of S.W.art?.l||[]){if(a.k!==k||a.v==null||S.t<a.on)continue;if(a.sz){const v=vil(S,a.v);if(!v||v.G!==S.G)continue}else if(a.v!==S.id)continue;m=Math.max(m,artF(a))}return m}
 const olhos=S=>bon(S,'aguia')?3:1;
 const viagem=(S,d,a)=>trip(d,a)/(1+2*bon(S,'bota'));
 const MILI=['inf','arc','cav','ari','cat'];
 // os guardiões são medidos pelos 3 maiores exércitos no dia em que os artefatos surgem
-function surgir(W){const n=W.map%10,maiores=W.players.map(G=>G.vs.reduce((t,v)=>t+MILI.reduce((q,k)=>q+v.un[k]+away(v,k),0),0)).sort((a,b)=>b-a).slice(0,3),media=maiores.reduce((a,b)=>a+b,0)/(maiores.length||1);
-  const tam=[...Array(Math.max(2,Math.round(n*2/3))).fill(0),...Array(Math.max(1,Math.round(n/6))+1).fill(1)],ks=['bota','dieta','treino','forte'],r=rnd(W.map+4242),sites=world(W.map).sites,vs=W.players.flatMap(p=>p.vs),l=[];
-  const livre=(x,y,m)=>!sites.some(p=>p.x===x&&p.y===y)&&![...vs,...homes(W.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2)&&!l.some(a=>Math.max(Math.abs(a.x-x),Math.abs(a.y-y))<m);
-  tam.forEach((sz,i)=>{let x=0,y=0;for(let j=0;j<4000;j++){x=Math.floor(r()*SZ);y=Math.floor(r()*SZ);if(Math.hypot(x-10,y-10)<=(sz?4:7)+j/300&&livre(x,y,j<2000?3:1))break}
-    const q=Math.round(Math.max(ART_PISO[sz],media*ART_MULT[sz])),g={inf:Math.round(q*.45),arc:Math.round(q*.35),cav:Math.round(q*.2)};
-    l.push({id:i+1,k:i===tam.length-1?'aguia':ks[i%ks.length],sz,x,y,v:null,on:0,g,a:{...g},t:W.t})});
+const mediaExercitos=W=>{const l=W.players.map(G=>G.vs.reduce((t,v)=>t+MILI.reduce((q,k)=>q+v.un[k]+away(v,k),0),0)).sort((a,b)=>b-a).slice(0,3);return l.reduce((a,b)=>a+b,0)/(l.length||1)};
+const guarda=(W,sz)=>{const q=Math.round(Math.max(ART_PISO[sz],mediaExercitos(W)*ART_MULT[sz]));return{inf:Math.round(q*.45),arc:Math.round(q*.35),cav:Math.round(q*.2)}};
+const longe=(W,l,x,y,m)=>!world(W.map).sites.some(p=>p.x===x&&p.y===y)&&![...W.players.flatMap(p=>p.vs),...homes(W.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2)&&!l.some(a=>Math.max(Math.abs(a.x-x),Math.abs(a.y-y))<m);
+function sortear(W,l,r,raio){let x=0,y=0;for(let j=0;j<4000;j++){x=Math.floor(r()*SZ);y=Math.floor(r()*SZ);if(Math.hypot(x-10,y-10)<=raio+j/300&&longe(W,l,x,y,j<2000?3:1))break}return{x,y}}
+function surgirPlantas(W){const l=W.art.l,r=rnd(W.map+9191);for(let i=0;i<2;i++){const g=guarda(W,1);l.push({id:l.length+1,k:'planta',sz:1,...sortear(W,l,r,5),v:null,on:0,g,a:{...g},t:W.t})}
+  W.art.plantas=true;W.ev++;for(const G of W.players)carta(G,'Arauto','As Plantas da Maravilha apareceram. Quem as conquistar poderá erguer a Maravilha.')}
+// fim do mundo: quem leva a Maravilha ao nível 10 vence, junto com quem tem pacto
+function fim(S){const W=S.W,G=S.G,al=W.players.find(p=>p.id===G.ally),melhor=k=>{const p=[...W.players].sort((a,b)=>b[k]-a[k])[0];return p&&p[k]?{n:p.name,v:p[k]}:null},h=W.players.filter(p=>p.hero).sort((a,b)=>b.hero.xp-a.hero.xp)[0];
+  W.fim={t:W.t,aldeia:S.n,dono:G.name,aliado:al&&al.ally===G.id?al.name:null,atacante:melhor('pa'),defensor:melhor('pd'),heroi:h?{n:h.hero.n,dono:h.name,nivel:nivel(h.hero)}:null};W.ev++;
+  for(const p of W.players)carta(p,'Arauto',`A Maravilha chegou ao nível ${MAX}. O mundo acabou: ${G.name}${W.fim.aliado?` e ${W.fim.aliado}`:''} venceram.`)}
+function surgir(W){const n=W.map%10;
+  const tam=[...Array(Math.max(2,Math.round(n*2/3))).fill(0),...Array(Math.max(1,Math.round(n/6))+1).fill(1)],ks=['bota','dieta','treino','forte'],r=rnd(W.map+4242),l=[];
+  tam.forEach((sz,i)=>{const g=guarda(W,sz);l.push({id:i+1,k:i===tam.length-1?'aguia':ks[i%ks.length],sz,...sortear(W,l,r,sz?4:7),v:null,on:0,g,a:{...g},t:W.t})});
   W.art.l=l;W.ev++;for(const G of W.players)carta(G,'Arauto','Os artefatos surgiram no mundo. Veja no Mapa onde estão os guardiões.')}
 // guardiões feridos se recuperam em 3 dias
 const guardiao=(S,x)=>vec(k=>[k,Math.round((x.a[k]||0)+Math.max(0,(x.g[k]||0)-(x.a[k]||0))*Math.min(1,(S.t-x.t)/(3*DAY)))]);
@@ -406,7 +419,7 @@ function capturar(S,x,A,extra,fx){const w=!A.her?'o seu herói precisa ir no ata
 function chegaArt(S,m){const x=(S.W.art.l||[]).find(a=>a.id===m.ar),volta=a=>{if(sum(a))S.mv.push({k:'back',ar:m.ar,a,left:m.tot,tot:m.tot})};if(!x||x.v!=null){volta(m.a);return}
   const foe=guardiao(S,x),seed=Math.floor(hs(x.id+900,S.sq,S.map+Math.floor(S.t))*1e9),fx=[],nome=`Guardiões de ${artNome(x)}`;
   let r;if(!sum(foe))r={w:0,z:[m.a,foe],a:[m.a,foe],g:'campo',s:null};else r=clash({tribe:S.tribe,army:m.a,form:m.f,hr:m.a.her&&heroi(S.G)},{tribe:'bar',army:foe,form:FK[Math.floor(hs(seed,1,2)*3)],hx:1+.04*ART_GUARDA[x.sz]},world(S.map).ter(x.x,x.y),seed);
-  const A={...r.z[0]};xp(S.G,m.a,r,1,fx);x.a=r.z[1];x.t=S.t;
+  const A={...r.z[0]};xp(S.G,m.a,r,1,fx);S.G.pa+=mortos(r,1);x.a=r.z[1];x.t=S.t;
   if(r.w===0)capturar(S,x,A,(A.cat||0)>=ART_CAT[x.sz]?'':`faltaram catapultas para derrubar a Tesouraria deles (precisa de ${ART_CAT[x.sz]} sobreviventes)`,fx);
   report(S,{...r,who:nome,loot:null,fx});say(S,`${r.w?'Derrota contra':'Vitória contra'} os ${nome}`);volta(A)}
 // ===== dica do momento =====
@@ -433,6 +446,7 @@ const GUIDE=[['Moedas e Plus',['Cada jogador tem 1.000 moedas. O Plus custa 100 
 ['Crescer',['Sede 7 libera a Residência. Três colonizadores fundam uma aldeia num sítio vazio.','Escolha o terreno: floresta dá 20% a mais de madeira, neve de ferro e campo de trigo.','Para conquistar um clã: derrube o Fortim com catapultas e depois ataque várias vezes com o líder até a lealdade zerar.','A lealdade sobe 1 ponto por hora. Conquiste clãs perto de casa, para voltar logo.']],
 ['Herói',['Toque em um soldado em casa, na aba Aldeia, e dê um nome a ele: é o seu herói. Só há um por jogador.','O herói ganha experiência a cada inimigo derrotado nas lutas em que participa. Cada nível o deixa mais forte e dá +1% de ataque e defesa ao exército que vai com ele, até o nível 20.','Se cair em combate, ele pode ser revivido, com o mesmo nome e nível.']],
 ['Artefatos',['No dia 7 depois desta atualização surgem artefatos guardados no mapa. Os guardiões são medidos pelos 3 maiores exércitos.','Para capturar: Tesouraria nível 5 (pequeno) ou 10 (grande) e vazia, ataque normal com o herói, catapultas suficientes e vitória.','Pequeno vale na aldeia onde está guardado. O grande vale na conta toda. O poder desperta 1 dia após a captura.','Outro jogador pode roubar: precisa vencer com o herói e derrubar a sua Tesouraria até o nível 0.']],
+['Maravilha e fim do mundo',['7 dias depois dos artefatos surgem 2 Plantas da Maravilha, guardadas como artefatos grandes (Tesouraria 10).','Com uma Planta na sua aliança, construa a Maravilha em uma aldeia (Sede 8). Os inimigos podem derrubá-la com catapultas.','Quem levar a Maravilha ao nível 10 vence, junto com o aliado do pacto, e o mundo acaba.']],
 ['Jogar com o grupo',['Nos primeiros 5 dias ninguém pode atacar outro jogador. Quem está protegido também não ataca.','Um pacto vale entre dois jogadores: vocês não se atacam e podem trocar recursos. Romper leva 12 horas.','Sua primeira aldeia nunca é conquistada, mas pode ser saqueada. As outras podem trocar de dono.','Para conquistar a aldeia de alguém, derrube a Residência com catapultas e ataque com o líder.','Antes de brigar com um jogador, mande batedores: para recursos e tropas ou para defesas e tropas. Se o alvo tiver batedores, você pode perdê-los.']]];
 
 
@@ -464,13 +478,13 @@ export class Mundo extends DurableObject {
   async run(force) {
     const W = this.W, now = Date.now(); if (!W) return;
     const ev = W.ev;
-    if (W.start) { const dt = Math.max(0, now - W.last) / 1000 * W.speed; if (dt > 0) { adv(W, dt); W.last = now } }
+    if (W.start && !W.fim) { const dt = Math.max(0, now - W.last) / 1000 * W.speed; if (dt > 0) { adv(W, dt); W.last = now } }
     if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
   }
   async keep() {
     const W = this.W, s = JSON.stringify(W); this.saved = Date.now(); await this.ctx.storage.put('mundo', s);
     const d = Math.floor(this.saved / 86400e3); if (W.bk !== d) { W.bk = d; await this.ctx.storage.put('copia' + d % 3, s) }
-    if (W.start) await this.ctx.storage.setAlarm(this.saved + Math.max(5, nextStop(W) / W.speed + .5) * 1000);
+    if (W.start && !W.fim) await this.ctx.storage.setAlarm(this.saved + Math.max(5, nextStop(W) / W.speed + .5) * 1000);
   }
   async alarm() { await this.run(true) }
   account(name) { const k = name.toLocaleLowerCase('pt-BR'); return Object.values(this.C.acc).find(a => a.name.toLocaleLowerCase('pt-BR') === k) }
@@ -487,8 +501,8 @@ export class Mundo extends DurableObject {
     const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0) || bon(G.vs.find(x => x.id === m.tv), 'aguia')) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
       eu, inc, adm, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
-        t: W.t, bg: W.bg, art: W.art, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
-        players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
+        t: W.t, bg: W.bg, art: W.art, fim: W.fim, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
+        players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, pa: p.pa, pd: p.pd, hero: p.hero && { n: p.hero.n, xp: p.hero.xp }, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
       }
     };
   }
@@ -538,6 +552,7 @@ export class Mundo extends DurableObject {
     if (o.a === 'sair') { delete C.ses[me.h]; await this.ctx.storage.put('contas', C); return send({ ok: 1 }, 200, 'sessao=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0') }
     if (o.a === 'op') {
       if (!W.start) return send({ erro: 'A rodada ainda não começou.' });
+      if (W.fim && !['seen', 'lidas', 'carta'].includes(o.op)) return send({ erro: 'O mundo acabou.', ...this.view(me.id) });
       const S = G?.vs.find(v => v.id === o.v); if (!S || !Object.hasOwn(OPS, o.op)) return send({ erro: 'Essa aldeia não é mais sua.', ...this.view(me.id) });
       const erro = OPS[o.op](S, o.o && typeof o.o === 'object' ? o.o : {}); if (!erro) await this.keep(); return send({ ...this.view(me.id), ...(erro ? { erro } : {}) });
     }
