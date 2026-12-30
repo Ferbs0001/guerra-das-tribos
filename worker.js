@@ -99,7 +99,7 @@ mercado:{n:'Mercado',c:[120,80,60,50],s:420,x:200,y:238,q:['sede',3],d:'Troca um
 oficina:{n:'Oficina',c:[260,220,300,90],s:1000,x:116,y:140,q:['quartel',5],d:'Monta aríetes, que derrubam muralhas, e catapultas, que destroem prédios.'},
 residencia:{n:'Residência',c:[400,420,300,180],s:1400,x:286,y:140,q:['sede',7],d:'Forma colonizadores para fundar aldeias e, no nível 5, o líder que conquista as dos outros.'},
 prm:{n:'Ponto de Reunião',c:[110,160,90,70],s:200,x:200,y:190,d:'De onde as tropas saem. Níveis altos revelam os atacantes e melhoram a mira das catapultas.'},
-tes:{n:'Tesouraria',c:[180,200,190,80],s:500,x:200,y:88,q:['sede',5],d:'Guarda um artefato. O nível 5 recebe os pequenos, o nível 10 os grandes e o único.'},
+tes:{n:'Tesouraria',c:[180,200,190,80],s:500,x:200,y:88,q:['sede',5],d:'Guarda um artefato. O nível 5 recebe os pequenos, o nível 10 os grandes.'},
 muralha:{n:'Muralha',c:[60,150,40,20],s:400,x:200,y:306,d:'Cada nível deixa seus soldados 6% mais resistentes quando a aldeia é atacada.'}};
 const BK=Object.keys(BD),MAX=10;
 // Ponto de Reunião: sem ele as tropas não saem
@@ -226,7 +226,7 @@ function reparte(D,d,sobr,ev){const novo=d.gr.map(()=>({}));for(const k of UK){c
 // batedores, como no Travian: só batedores na aldeia barram batedores, e só quem os tem é avisado
 function espiaV(S,D,m){const A0=S.G,B0=D.G,n=m.a?.esp||0,volta=q=>{if(q>0)S.mv.push({k:'back',tv:D.id,a:{esp:q},left:m.tot,tot:m.tot})};
   if(S.t<B0.prot||S.t<A0.prot){volta(n);say(S,`Os batedores voltaram de ${D.n}: há proteção de iniciante`);return}
-  const sup=apoios(D),def=D.un.esp+sup.reduce((t,x)=>t+(x.m.a.esp||0),0),mortos=n&&def?Math.round(n*Math.min(1,(def/n)**1.5)):0,vivos=n-mortos;
+  const sup=apoios(D),def=D.un.esp+sup.reduce((t,x)=>t+(x.m.a.esp||0),0),mortos=n&&def?Math.round(n*Math.min(1,(def*olhos(D)/(n*olhos(S)))**1.5)):0,vivos=n-mortos;
   if(def&&B0!==A0){say(D,`Você foi espionado por ${A0.name}`);carta(B0,'Sentinelas',`${D.n} foi espionada por ${A0.name}, de ${S.n}. Seus batedores derrubaram ${mortos} de ${n} batedores inimigos.`)}
   if(n&&!vivos){say(S,`Nenhum batedor voltou de ${D.n}`);carta(A0,'Sentinelas',`Seus ${n} batedores foram pegos em ${D.n}. Nenhuma informação.`);return}
   const o=S.see['v'+D.id]||{},old={...o,te:o.te??(o.lv?o.t:undefined),tr:o.tr??(o.r?o.t:undefined)},tropas={a:Object.fromEntries(Object.keys(UN).map(k=>[k,D.un[k]+sup.reduce((t,x)=>t+(x.m.a[k]||0),0)])),t:S.t},R={r:D.r.map(Math.floor),p:rate(D),tr:S.t},E={w:D.lv.muralha,lv:{...D.lv},l:Math.floor(loyV(D)),te:S.t};
@@ -383,19 +383,20 @@ function xpGrupo(D,dd,sobr,perdas){dd.gr.forEach((g,i)=>{const G=i?dd.sup[i-1].v
 const xpDefesa=(D,dd,r)=>xpGrupo(D,dd,r.z[1],mortos(r,0)),xpRaid=(S,dd,r)=>xpGrupo(S,dd,r.z[0],mortos(r,1));
 // ===== artefatos, como no Travian =====
 const ART_DIAS=7,ART_ESPERA=DAY,ART_TES=[5,10,10],ART_GUARDA=[3,5,6],ART_CAT=[8,17,22],ART_MULT=[1.2,2,3],ART_PISO=[80,150,220],ART_TAM=['pequeno','grande','único'],ART_MAX=2;
-const ART={bota:{n:'Botas do Mensageiro',d:f=>`Tropas andam ${String(1+2*f).replace('.',',')}x mais rápido`},dieta:{n:'Caldeirão sem Fundo',d:f=>`Tropas comem ${f*100}% menos trigo`},treino:{n:'Tambor de Guerra',d:f=>`Tropas treinam em ${f*100}% menos tempo`},forte:{n:'Escudo dos Antigos',d:f=>`Defesa ${f*100}% mais resistente`}};
+const ART={bota:{n:'Botas do Mensageiro',d:f=>`Tropas andam ${String(1+2*f).replace('.',',')}x mais rápido`},dieta:{n:'Caldeirão sem Fundo',d:f=>`Tropas comem ${f*100}% menos trigo`},treino:{n:'Tambor de Guerra',d:f=>`Tropas treinam em ${f*100}% menos tempo`},forte:{n:'Escudo dos Antigos',d:f=>`Defesa ${f*100}% mais resistente`},aguia:{n:'Olhos de Águia',d:()=>'Batedores 3x mais fortes e o Ponto de Reunião mostra os tipos de tropa de todo ataque'}};
 const artF=a=>a.sz===2?.5:.25,artNome=a=>`${ART[a.k].n} (${ART_TAM[a.sz]})`,artDe=(W,v)=>(W.art?.l||[]).find(a=>a.v===v);
 // o pequeno vale na aldeia da Tesouraria; o grande e o único, na conta toda. Efeitos iguais não somam
 function bon(S,k){let m=0;for(const a of S.W.art?.l||[]){if(a.k!==k||a.v==null||S.t<a.on)continue;if(a.sz){const v=vil(S,a.v);if(!v||v.G!==S.G)continue}else if(a.v!==S.id)continue;m=Math.max(m,artF(a))}return m}
+const olhos=S=>bon(S,'aguia')?3:1;
 const viagem=(S,d,a)=>trip(d,a)/(1+2*bon(S,'bota'));
 const MILI=['inf','arc','cav','ari','cat'];
 // os guardiões são medidos pelos 3 maiores exércitos no dia em que os artefatos surgem
 function surgir(W){const n=W.map%10,maiores=W.players.map(G=>G.vs.reduce((t,v)=>t+MILI.reduce((q,k)=>q+v.un[k]+away(v,k),0),0)).sort((a,b)=>b-a).slice(0,3),media=maiores.reduce((a,b)=>a+b,0)/(maiores.length||1);
-  const tam=[...Array(Math.max(2,Math.round(n*2/3))).fill(0),...Array(Math.max(1,Math.round(n/6))).fill(1),2],ks=Object.keys(ART),r=rnd(W.map+4242),sites=world(W.map).sites,vs=W.players.flatMap(p=>p.vs),l=[];
+  const tam=[...Array(Math.max(2,Math.round(n*2/3))).fill(0),...Array(Math.max(1,Math.round(n/6))+1).fill(1)],ks=['bota','dieta','treino','forte'],r=rnd(W.map+4242),sites=world(W.map).sites,vs=W.players.flatMap(p=>p.vs),l=[];
   const livre=(x,y,m)=>!sites.some(p=>p.x===x&&p.y===y)&&![...vs,...homes(W.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2)&&!l.some(a=>Math.max(Math.abs(a.x-x),Math.abs(a.y-y))<m);
   tam.forEach((sz,i)=>{let x=0,y=0;for(let j=0;j<4000;j++){x=Math.floor(r()*SZ);y=Math.floor(r()*SZ);if(Math.hypot(x-10,y-10)<=(sz?4:7)+j/300&&livre(x,y,j<2000?3:1))break}
     const q=Math.round(Math.max(ART_PISO[sz],media*ART_MULT[sz])),g={inf:Math.round(q*.45),arc:Math.round(q*.35),cav:Math.round(q*.2)};
-    l.push({id:i+1,k:ks[i%ks.length],sz,x,y,v:null,on:0,g,a:{...g},t:W.t})});
+    l.push({id:i+1,k:i===tam.length-1?'aguia':ks[i%ks.length],sz,x,y,v:null,on:0,g,a:{...g},t:W.t})});
   W.art.l=l;W.ev++;for(const G of W.players)carta(G,'Arauto','Os artefatos surgiram no mundo. Veja no Mapa onde estão os guardiões.')}
 // guardiões feridos se recuperam em 3 dias
 const guardiao=(S,x)=>vec(k=>[k,Math.round((x.a[k]||0)+Math.max(0,(x.g[k]||0)-(x.a[k]||0))*Math.min(1,(S.t-x.t)/(3*DAY)))]);
@@ -431,7 +432,7 @@ const GUIDE=[['Moedas e Plus',['Cada jogador tem 1.000 moedas. O Plus custa 100 
 ['Defender',['Perdeu a defesa? Levam até 60% dos recursos. Gaste tudo antes de o ataque chegar.','Tropa fora de casa não defende. Você pode recuar uma marcha que ainda não chegou.','A formação de defesa fica no painel da Muralha.','Deixe batedores em casa: eles barram batedores inimigos e avisam que você foi espionado.']],
 ['Crescer',['Sede 7 libera a Residência. Três colonizadores fundam uma aldeia num sítio vazio.','Escolha o terreno: floresta dá 20% a mais de madeira, neve de ferro e campo de trigo.','Para conquistar um clã: derrube o Fortim com catapultas e depois ataque várias vezes com o líder até a lealdade zerar.','A lealdade sobe 1 ponto por hora. Conquiste clãs perto de casa, para voltar logo.']],
 ['Herói',['Toque em um soldado em casa, na aba Aldeia, e dê um nome a ele: é o seu herói. Só há um por jogador.','O herói ganha experiência a cada inimigo derrotado nas lutas em que participa. Cada nível o deixa mais forte e dá +1% de ataque e defesa ao exército que vai com ele, até o nível 20.','Se cair em combate, ele pode ser revivido, com o mesmo nome e nível.']],
-['Artefatos',['No dia 7 depois desta atualização surgem artefatos guardados no mapa. Os guardiões são medidos pelos 3 maiores exércitos.','Para capturar: Tesouraria nível 5 (pequeno) ou 10 (grande e único) e vazia, ataque normal com o herói, catapultas suficientes e vitória.','Pequeno vale na aldeia onde está guardado. Grande e único valem na conta toda. O poder desperta 1 dia após a captura.','Outro jogador pode roubar: precisa vencer com o herói e derrubar a sua Tesouraria até o nível 0.']],
+['Artefatos',['No dia 7 depois desta atualização surgem artefatos guardados no mapa. Os guardiões são medidos pelos 3 maiores exércitos.','Para capturar: Tesouraria nível 5 (pequeno) ou 10 (grande) e vazia, ataque normal com o herói, catapultas suficientes e vitória.','Pequeno vale na aldeia onde está guardado. O grande vale na conta toda. O poder desperta 1 dia após a captura.','Outro jogador pode roubar: precisa vencer com o herói e derrubar a sua Tesouraria até o nível 0.']],
 ['Jogar com o grupo',['Nos primeiros 5 dias ninguém pode atacar outro jogador. Quem está protegido também não ataca.','Um pacto vale entre dois jogadores: vocês não se atacam e podem trocar recursos. Romper leva 12 horas.','Sua primeira aldeia nunca é conquistada, mas pode ser saqueada. As outras podem trocar de dono.','Para conquistar a aldeia de alguém, derrube a Residência com catapultas e ataque com o líder.','Antes de brigar com um jogador, mande batedores: para recursos e tropas ou para defesas e tropas. Se o alvo tiver batedores, você pode perdê-los.']]];
 
 
@@ -483,7 +484,7 @@ export class Mundo extends DurableObject {
     const W = this.W, G = W.players.find(p => p.id === id), adm = this.C.adm === id; if (!G) return { erro: 'Sua conta não está nesta rodada.' };
     const { nr, ...eu } = G, mine = new Set(G.vs.map(v => v.id)), st = {};
     for (const i in W.st) { const o = W.st[i], p = {}; for (const k of ['own', 'vil', 'loy', 'lt']) if (o[k] !== undefined) p[k] = o[k]; if (Object.keys(p).length) st[i] = p }
-    const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0)) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
+    const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0) || bon(G.vs.find(x => x.id === m.tv), 'aguia')) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
       eu, inc, adm, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
         t: W.t, bg: W.bg, art: W.art, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
