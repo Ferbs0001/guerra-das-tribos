@@ -76,6 +76,7 @@ ul{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 <div id="carta" class="janela" hidden><div><h2 id="carta-t">Carta</h2><textarea id="carta-x" maxlength="500" rows="6" aria-label="Texto da carta"></textarea><div class="seg"><button id="carta-c" type="button">Cancelar</button><button id="carta-e" class="go" type="button">Enviar</button></div></div></div>
 <div id="tropa" class="janela" hidden><div><h2 id="tropa-t"></h2><p id="tropa-i" style="font-size:84px;line-height:1.2;text-align:center"></p><p id="tropa-p"></p><button id="tropa-c" class="go" type="button">Fechar</button></div></div>
 <style>.janela{position:fixed;inset:0;z-index:7;background:#000a;display:grid;place-items:center;padding:16px}.janela>div{background:var(--deep);border-radius:10px;padding:16px;display:grid;gap:12px;width:100%;max-width:420px}.janela textarea{font:inherit;border:0;border-radius:6px;padding:10px;width:100%;resize:vertical}</style>
+<div id="mais" class="janela" hidden><div><h2>Prolongar a proteção?</h2><p>Só dá para usar uma vez, e não tem como desfazer. Com mais 1 dia de proteção, você também fica 1 dia a mais sem poder atacar nem espionar outros jogadores.</p><div class="seg"><button id="mais-c" type="button">Cancelar</button><button id="mais-s" class="go" type="button">Sim, prolongar</button></div></div></div>
 <div id="toast" role="status" hidden></div>
 <script>
 /*SIM*/
@@ -723,7 +724,7 @@ const mapAct={pick(v){choose(v);const p=tgt();cam.x=p.x+.5;cam.y=p.y+.5;clampCam
   att(){const t=tgt();op('att',{...(t.k==='v'?{tv:t.v.id}:{id:t.p.id}),a:pos_(snd),f:form,tg},()=>{pick=null;top0()})},spy(md){const t=tgt(),n=Math.max(1,Math.min(spyN,S.un.esp));op('spy',t.k==='v'?{tv:t.v.id,md,n}:{id:t.p.id,md,n})},esp(v){spyN=Math.max(1,Math.min(S.un.esp,spyN+ +v))},rec(v){const m=S.mv[+v];if(m)op('rec',{i:+v,k:m.k,tot:m.tot})},
   drop(v){if(ask!=='drop'+v){ask='drop'+v;return 1}op('drop',{id:+v})},open(v){openRep(+v);top0()},play(){openRep(cur);top0()},vel(){vel=vel===1?2:vel===2?4:1},tabmap(){pick=null},
   fund(){const t=tgt();op('fund',{x:t.x,y:t.y},()=>{pick=null;top0()})},ent(v){enter(+v);top0()},gov(v){enter(+v);show('vila');top0()},
-  mov(){op('mov',{to:tgt().v.id,a:pos_(snd)},()=>{snd={}})},apoio(){op('apoio',{to:tgt().v.id,a:pos_(Object.fromEntries(APOIO.map(k=>[k,snd[k]||0])))},()=>{snd={}})},car(v){const[i,n]=v.split(':').map(Number);car[i]=Math.max(0,Math.min(Math.floor(S.r[i]/100)*100,car[i]+n,car[i]+Math.max(0,carCap(S)-car.reduce((a,b)=>a+b))))},cart(){op('cart',{to:tgt().v.id,res:car},()=>{car=[0,0,0,0]})},pact(v){op('pact',{p:v})},guerra(v){if(ask!=='guerra'+v){ask='guerra'+v;return 1}op('guerra',{p:v})},paz(v){op('paz',{p:v})},lidas(){op('lidas',{})},escrever(v){escrever(v)},protecao(){if(ask!=='protecao'){ask='protecao';return 1}op('protecao',{})},especial(){op('especial',{},()=>setTimeout(reforco,100))},dispensar(v){op('dispensar',{from:+v})},unpact(){if(ask!=='unpact'){ask='unpact';return 1}op('unpact',{})},
+  mov(){op('mov',{to:tgt().v.id,a:pos_(snd)},()=>{snd={}})},apoio(){op('apoio',{to:tgt().v.id,a:pos_(Object.fromEntries(APOIO.map(k=>[k,snd[k]||0])))},()=>{snd={}})},car(v){const[i,n]=v.split(':').map(Number);car[i]=Math.max(0,Math.min(Math.floor(S.r[i]/100)*100,car[i]+n,car[i]+Math.max(0,carCap(S)-car.reduce((a,b)=>a+b))))},cart(){op('cart',{to:tgt().v.id,res:car},()=>{car=[0,0,0,0]})},pact(v){op('pact',{p:v})},guerra(v){if(ask!=='guerra'+v){ask='guerra'+v;return 1}op('guerra',{p:v})},paz(v){op('paz',{p:v})},lidas(){op('lidas',{})},escrever(v){escrever(v)},protecao(){if(ask!=='protecao'){ask='protecao';return 1}$('mais').hidden=false},especial(){op('especial',{},()=>setTimeout(reforco,100))},dispensar(v){op('dispensar',{from:+v})},unpact(){if(ask!=='unpact'){ask='unpact';return 1}op('unpact',{})},
   inic(){adm_('iniciar')},senha(v){if(ask!=='senha'+v){ask='senha'+v;return 1}adm_('senha',{p:v})},nova(){if(ask!=='nova'){ask='nova';return 1}adm_('reiniciar',{n:cfgN,speed:cfgS})},cn(v){cfgN=+v},cs(v){cfgS=+v},tribo(v){adm_('tribo',{tribo:v})},sair(){adm_('sair')}};
 const pos_=a=>Object.fromEntries(Object.entries(a).filter(([,n])=>n>0));
 const clampSnd=()=>{for(const k in snd)snd[k]=Math.min(snd[k],S.un[k])};
@@ -853,6 +854,8 @@ async function adm_(a,o={}){if(busy)return;busy=true;try{const d=await api({a,..
 const save=()=>{};
 let nota='',cartaPara=null;
 function escrever(id){const p=S.W.players.find(p=>p.id===id);if(!p)return;if(cartaPara!==id)$('carta-x').value='';cartaPara=id;$('carta-t').textContent='Carta para '+p.name;$('carta').hidden=false;$('carta-x').focus()}
+$('mais-c').onclick=()=>{$('mais').hidden=true};
+$('mais-s').onclick=()=>{$('mais').hidden=true;op('protecao',{})};
 $('carta-c').onclick=()=>{$('carta').hidden=true};
 $('carta-e').onclick=()=>op('carta',{p:cartaPara,txt:$('carta-x').value},()=>{$('carta-x').value='';$('carta').hidden=true;toast('Carta enviada')});
 function reforco(){const b=S.bicho;if(!b)return;$('tropa-t').textContent='Um grande exército de reforço está chegando!';$('tropa-i').textContent='🥁';$('tropa-p').textContent='Abram os portões...';$('tropa').hidden=false;

@@ -398,6 +398,8 @@ export class Mundo extends DurableObject {
     ctx.blockConcurrencyWhile(async () => {
       this.C = await ctx.storage.get('contas') || { code: null, adm: null, acc: {}, ses: {}, n: 1 };
       const w = await ctx.storage.get('mundo'); this.W = w ? bind(JSON.parse(w)) : null; this.saved = Date.now(); this.bad = new Map();
+      // correção única: o Joker prolongou a proteção sem querer (o dia extra volta a ficar disponível)
+      for (const G of this.W?.players || []) if (G.name.toLowerCase().includes('joker') && G.ext && !G.extFix) { G.prot -= DAY; G.ext = false; G.extFix = true }
     });
   }
   // avança o mundo até agora
