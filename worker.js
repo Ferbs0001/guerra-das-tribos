@@ -170,7 +170,7 @@ function world(seed){
 const WK=['t','map','st','sq'],GK=['tribe','rep','best','goal','msg','raid','nr','see'],MAXV=4,PROT=5*DAY;
 const UK=['inf','arc','cav','ari','cat','lid'];let CLI=false;
 const acc=(o,ks,t)=>{for(const k of ks)Object.defineProperty(o,k,{get:()=>t[k],set:v=>{t[k]=v}});return o};
-function bind(W){const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un)v.un.esp??=0;if(v.lv)v.lv.prm??=0});Object.defineProperty(G,'P',{value:P,configurable:true})}return W}
+function bind(W){W.bg??=W.t;const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un)v.un.esp??=0;if(v.lv)v.lv.prm??=0});Object.defineProperty(G,'P',{value:P,configurable:true})}return W}
 function fill(v){for(const k of BK)v.lv[k]??=0;for(const u in UN)v.un[u]??=0;v.tr??={};for(const b of['quartel','estabulo','oficina','residencia'])v.tr[b]??=[];v.q??=[];v.mv??=[];v.fila??=[];v.h??=0;v.voc??=null;v.df??='def';return v}
 const newWorld=(seed,n,speed)=>({v:1,map:seed*10+n,t:0,st:{},sq:1,nid:1,ev:0,speed,start:null,players:[]});
 const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined||['sede','armazem','celeiro'].includes(k)?1:0]));
@@ -192,11 +192,13 @@ function lim(S,u){if(u==='esp')return canSpy(S)?1e9:0;if(u==='col')return S.G.vs
 const BA=[0,[5,2,0],[12,7,0],[22,13,6],[38,24,14],[60,38,28]],OA=[0,[6,0,4],[14,0,10],[26,0,22]],WL=[0,0,1,3,5,8],FT=[0,0,0,1,2,3];
 const CARRY={inf:50,arc:40,cav:80,ari:0,cat:0,lid:0,col:0,esp:0},SPD={inf:5,arc:5,cav:10,ari:3.5,cat:3,lid:4,col:4,esp:15};
 const sum=a=>UK.reduce((n,k)=>n+(a[k]||0),0),vec=(f)=>Object.fromEntries(UK.map(f));
-function base(S,p){const g=1+.012*Math.min(30,S.t/DAY),b=(p.t==='bar'?BA:OA)[p.l];return vec((k,i)=>[k,Math.round((b[i]||0)*g)])}
+// aldeias bárbaras crescem a partir de quando a regra entrou (W.bg), por até 20 dias de jogo
+const cresc=S=>Math.max(0,Math.min(20,(S.t-(S.W.bg??S.t))/DAY));
+function base(S,p,saque){const g=(1+.012*Math.min(30,S.t/DAY))*(p.t==='bar'&&!saque?1+.1*cresc(S):1),b=(p.t==='bar'?BA:OA)[p.l];return vec((k,i)=>[k,Math.round((b[i]||0)*g)])}
 function guard(S,p){const b=base(S,p),o=S.st[p.id];if(!o?.a)return b;const f=Math.min(1,(S.t-o.t)/((o.sl?3:1.5)*DAY));return vec(k=>{const a=o.a[k]||0;return[k,Math.round(a+Math.max(0,b[k]-a)*f)]})}
-function pool(S,p){const m=p.t==='bar'?p.l*170:p.l*120,o=S.st[p.id];return p.t==='bar'&&typeof o?.r==='number'?Math.round(o.r+(m-o.r)*Math.min(1,(S.t-o.t)/DAY)):m}
+function pool(S,p){const m=p.t==='bar'?Math.round(p.l*170*(1+.05*cresc(S))):p.l*120,o=S.st[p.id];return p.t==='bar'&&typeof o?.r==='number'?Math.round(o.r+(m-o.r)*Math.min(1,(S.t-o.t)/DAY)):m}
 const back=(S,p,f,tf,max,per)=>{const o=S.st[p.id];return o?.[f]===undefined?max:Math.min(max,o[f]+Math.floor((S.t-o[tf])/per))};
-const wallOf=(S,p)=>p.t==='bar'?back(S,p,'wl','wt',WL[p.l],DAY/2):0,fortOf=(S,p)=>p.t==='bar'?back(S,p,'fo','ft',FT[p.l],DAY):0;
+const wallOf=(S,p)=>p.t==='bar'?back(S,p,'wl','wt',Math.min(10,WL[p.l]+Math.floor(cresc(S)/5)),DAY/2):0,fortOf=(S,p)=>p.t==='bar'?back(S,p,'fo','ft',FT[p.l],DAY):0;
 const loyOf=(S,p)=>{const o=S.st[p.id];return o?.loy===undefined?100:Math.min(100,o.loy+(S.t-o.lt)/3600)};
 const trip=(d,a)=>d/Math.min(...Object.keys(SPD).filter(k=>a[k]).map(k=>SPD[k]))*3600;
 const carry=a=>UK.reduce((n,k)=>n+(a[k]||0)*CARRY[k],0);
@@ -269,7 +271,7 @@ function moveTo(S,v,a){a=Object.fromEntries(Object.keys(a).filter(k=>a[k]>0).map
 const carCap=S=>S.lv.mercado*500-S.mv.filter(m=>m.k==='car').reduce((n,m)=>n+m.res.reduce((a,b)=>a+b),0);
 function cart(S,v,res){const n=res.reduce((a,b)=>a+b);if(n<1||n>carCap(S)||res.some((q,i)=>q>S.r[i]))return false;res.forEach((q,i)=>S.r[i]-=q);const t=dist(S,v)/8*3600;S.mv.push({k:'car',to:v.id,res:[...res],left:t,tot:t});return true}
 function recall(S,i){const m=S.mv[i];if(!m||!(m.k==='apo'&&m.st||cancelavel(S,m)))return false;if(m.k==='set')m.loot=[SET,SET,SET,SET];m.left=m.st?m.tot:Math.max(1,m.tot-m.left);m.k='back';delete m.st;delete m.sent;return true}
-function conquer(S,p,A,tot){const l=p.l,lv={bosque:l+1,mina:l+1,barreiro:l+1,fazenda:l+2,sede:l+1,armazem:l+1,celeiro:l+1,quartel:Math.max(0,l-2),muralha:wallOf(S,p)};const v=newVil(S.G,p.x,p.y,{lv:{...lv}});S.st[p.id]={vil:v.id};fica(S,v,A,tot);S.G.took=1;say(S,`${p.n} agora é sua e se chama ${v.n}`);return v}
+function conquer(S,p,A,tot){const l=Math.min(MAX-2,p.l+Math.floor(cresc(S)/5)),lv={bosque:l+1,mina:l+1,barreiro:l+1,fazenda:l+2,sede:l+1,armazem:l+1,celeiro:l+1,quartel:Math.max(0,l-2),muralha:wallOf(S,p)};const v=newVil(S.G,p.x,p.y,{lv:{...lv}});S.st[p.id]={vil:v.id};fica(S,v,A,tot);S.G.took=1;say(S,`${p.n} agora é sua e se chama ${v.n}`);return v}
 function arrive(S,m){S.W.ev++;
   if(m.tv!==undefined&&m.k!=='back')return arriveV(S,m);
   if(m.k==='apo'){const v=vil(S,m.to);if(!v||!(v.G===S.G||ally(S.G,v.G))){S.mv.push({...m,k:'back',left:m.tot});return}S.mv.push({...m,left:0,st:1});say(S,`Seu reforço chegou em ${v.n}`);say(v,`Chegou reforço de ${S.G.name}`);return}
@@ -363,7 +365,7 @@ pact(S,o){const A=S.G,B=pl(S,o.p);if(!B||B===A)return'Jogador inválido';if(A.wa
 unpact(S){const A=S.G,B=pl(S,A.ally);if(!B)return'Você não tem pacto';A.ally=B.ally=null;A.tr[B.id]=B.tr[A.id]=S.t+DAY/2;for(const[X,Y]of[[A,B],[B,A]])for(const v of X.vs)for(const m of v.mv)if(m.k==='apo'&&m.st&&Y.vs.some(z=>z.id===m.to))devolve(m);say(A.vs[0],`Você rompeu o pacto com ${B.name}`);say(B.vs[0],`${A.name} rompeu o pacto. Ataques liberados em 12 horas`);return''}};
 function plan(G){G.W.ev++;const h=hs(Math.floor(G.t)+G.slot*977,G.sq,G.map),d=G.t/DAY,S=G.vs[Math.floor(hs(9+G.slot,G.sq,Math.floor(G.t))*G.vs.length)];G.nr=G.t+(30+h*20)*3600;if(G.raid)return;
   const top=Math.min(5,2+Math.floor(d/6)),c=world(G.map).sites.filter(p=>p.t==='bar'&&live(S,p)&&p.l<=top&&p.l>=top-1).sort((a,b)=>dist(S,a)-dist(S,b)).slice(0,6),p=c[Math.floor(hs(3+G.slot,G.sq,Math.floor(G.t))*c.length)];if(!p)return;
-  const f=Math.min(1.35,.5+.035*d)*(S.first?1:.6),b=base(S,p),t=Math.max(4*3600,dist(S,p)/4*3600),a=vec(k=>[k,Math.ceil(b[k]*f)]);if(p.l>3)a.ari=p.l-2;G.raid={id:p.id,v:S.id,a,left:t,tot:t};say(S,`${p.n} marcha contra ${S.n}`)}
+  const f=Math.min(1.35,.5+.035*d)*(S.first?1:.6),b=base(S,p,true),t=Math.max(4*3600,dist(S,p)/4*3600),a=vec(k=>[k,Math.ceil(b[k]*f)]);if(p.l>3)a.ari=p.l-2;G.raid={id:p.id,v:S.id,a,left:t,tot:t};say(S,`${p.n} marcha contra ${S.n}`)}
 // ===== dica do momento =====
 function tip(S){if(S.G.inc?.some(i=>i.to===S.id))return'Outro jogador está vindo te atacar. Decida logo: treinar e defender, ou tirar tropas e recursos daqui.';const r=rate(S),n=home(S),lo=[0,1,2,3].filter(i=>S.r[i]>=cap(S,i)-1);
   if(S.G.raid?.v===S.id)return n<sum(S.G.raid.a)?'Vem ataque aí e eles são mais que você. Treine o que der, deixe as tropas em casa e gaste os recursos antes que levem.':'Vem ataque aí. Mantenha as tropas em casa até a luta acabar.';
@@ -440,7 +442,7 @@ export class Mundo extends DurableObject {
     const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0)) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
       eu, inc, adm, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
-        t: W.t, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
+        t: W.t, bg: W.bg, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
         players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
       }
     };
