@@ -464,6 +464,11 @@ const okPass = p => typeof p === 'string' && p.length >= 8 && p.length <= 72;
 const okCode = c => typeof c === 'string' && /^[\p{L}\p{N} _-]{4,30}$/u.test(c);
 const SESS = 60 * 86400e3, HARD = 10, WAIT = 10 * 60e3;
 
+// trégua combinada pelo grupo: o mundo congela neste intervalo (horário de Boa Vista, UTC-4)
+const PAUSA = [Date.parse('2026-12-31T12:00:00-04:00'), Date.parse('2027-01-02T00:00:00-04:00')];
+const parado = (de, ate) => Math.max(0, Math.min(ate, PAUSA[1]) - Math.max(de, PAUSA[0]));
+const congelado = () => Date.now() >= PAUSA[0] && Date.now() < PAUSA[1];
+
 export class Mundo extends DurableObject {
   constructor(ctx, env) {
     super(ctx, env);
@@ -478,7 +483,7 @@ export class Mundo extends DurableObject {
   async run(force) {
     const W = this.W, now = Date.now(); if (!W) return;
     const ev = W.ev;
-    if (W.start && !W.fim) { const dt = Math.max(0, now - W.last) / 1000 * W.speed; if (dt > 0) { adv(W, dt); W.last = now } }
+    if (W.start && !W.fim && now > W.last) { const dt = (now - W.last - parado(W.last, now)) / 1000 * W.speed; if (dt > 0) adv(W, dt); W.last = now }
     if (W.start && !W.fim) await this.reforco();
     if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
   }
@@ -506,7 +511,7 @@ export class Mundo extends DurableObject {
   async keep() {
     const W = this.W, s = JSON.stringify(W); this.saved = Date.now(); await this.ctx.storage.put('mundo', s);
     const d = Math.floor(this.saved / 86400e3); if (W.bk !== d) { W.bk = d; await this.ctx.storage.put('copia' + d % 3, s) }
-    if (W.start && !W.fim) await this.ctx.storage.setAlarm(this.saved + Math.max(5, nextStop(W) / W.speed + .5) * 1000);
+    if (W.start && !W.fim) { let t = this.saved + Math.max(5, nextStop(W) / W.speed + .5) * 1000; if (t > PAUSA[0] && this.saved < PAUSA[1]) t += PAUSA[1] - Math.max(PAUSA[0], this.saved); await this.ctx.storage.setAlarm(t) }
   }
   async alarm() { await this.run(true) }
   account(name) { const k = name.toLocaleLowerCase('pt-BR'); return Object.values(this.C.acc).find(a => a.name.toLocaleLowerCase('pt-BR') === k) }
@@ -522,7 +527,7 @@ export class Mundo extends DurableObject {
     for (const i in W.st) { const o = W.st[i], p = {}; for (const k of ['own', 'vil', 'loy', 'lt']) if (o[k] !== undefined) p[k] = o[k]; if (Object.keys(p).length) st[i] = p }
     const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0) || bon(G.vs.find(x => x.id === m.tv), 'aguia')) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
-      eu, inc, adm, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
+      eu, inc, adm, pausa: Date.now() < PAUSA[1] ? { ini: PAUSA[0], fim: PAUSA[1], agora: Date.now() } : null, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
         t: W.t, bg: W.bg, art: W.art, fim: W.fim, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
         players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, pa: p.pa, pd: p.pd, hero: p.hero && { n: p.hero.n, xp: p.hero.xp }, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
       }
@@ -574,6 +579,7 @@ export class Mundo extends DurableObject {
     if (o.a === 'sair') { delete C.ses[me.h]; await this.ctx.storage.put('contas', C); return send({ ok: 1 }, 200, 'sessao=; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=0') }
     if (o.a === 'op') {
       if (!W.start) return send({ erro: 'A rodada ainda não começou.' });
+      if (congelado() && !['seen', 'lidas'].includes(o.op)) return send({ ...this.view(me.id), erro: 'Trégua: o mundo está congelado.' });
       if (W.fim && !['seen', 'lidas', 'carta'].includes(o.op)) return send({ erro: 'O mundo acabou.', ...this.view(me.id) });
       const S = G?.vs.find(v => v.id === o.v); if (!S || !Object.hasOwn(OPS, o.op)) return send({ erro: 'Essa aldeia não é mais sua.', ...this.view(me.id) });
       const erro = OPS[o.op](S, o.o && typeof o.o === 'object' ? o.o : {}); if (!erro) await this.keep(); return send({ ...this.view(me.id), ...(erro ? { erro } : {}) });
