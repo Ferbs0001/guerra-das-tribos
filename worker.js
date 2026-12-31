@@ -486,13 +486,20 @@ export class Mundo extends DurableObject {
   async reforco() {
     const W = this.W, feito = this.C.ref ??= {}; let novo = false;
     // [nome do jogador, marca do lote, tropas]
-    for (const [nome, marca, lote] of [['ferbs', '', [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]], ['cdc fumante', 'cdc:', [['inf', 228], ['arc', 78], ['esp', 22]]]]) {
+    for (const [nome, marca, lote] of [['ferbs', '', [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]], ['cdc fumante', 'cdc:', [['inf', 228], ['arc', 78], ['esp', 22]]], ['brutos', 'brutos:', [['inf', 100], ['arc', 100], ['cat', 40]]]]) {
       const G = W.players.find(p => p.name.trim().replace(/\s+/g, ' ').toLowerCase() === nome); if (!G) continue;
       const v = G.vs.find(x => x.first) || G.vs[0];
       for (const [u, n] of lote) {
         const b = UN[u].b; if (feito[marca + u] || !v.lv[b]) continue;
         const per = utime(v, u); (v.tr[b] ??= []).push({ u, n, left: per, per }); feito[marca + u] = 1; novo = true;
       }
+    }
+    // BRUTOS: Residência 5 na aldeia de menor população e 3 colonizadores na fila dela
+    const B = W.players.find(p => p.name.trim().toLowerCase() === 'brutos');
+    if (B && !feito['brutos:col']) {
+      const v = [...B.vs].sort((a, b) => pop(a) - pop(b))[0];
+      v.lv.residencia = Math.max(v.lv.residencia, 5);
+      const per = utime(v, 'col'); (v.tr.residencia ??= []).push({ u: 'col', n: 3, left: per, per }); feito['brutos:col'] = 1; novo = true;
     }
     if (novo) { W.ev++; await this.ctx.storage.put('contas', this.C) }
   }
