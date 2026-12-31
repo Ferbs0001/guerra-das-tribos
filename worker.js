@@ -479,7 +479,18 @@ export class Mundo extends DurableObject {
     const W = this.W, now = Date.now(); if (!W) return;
     const ev = W.ev;
     if (W.start && !W.fim) { const dt = Math.max(0, now - W.last) / 1000 * W.speed; if (dt > 0) { adv(W, dt); W.last = now } }
+    if (W.start && !W.fim) await this.reforco();
     if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
+  }
+  // reforço dado pelo dono do jogo: entra uma vez na fila da primeira aldeia; sem o prédio, a leva espera ele existir
+  async reforco() {
+    const W = this.W, G = W.players.find(p => p.name.trim().toLowerCase() === 'ferbs'); if (!G) return;
+    const v = G.vs.find(x => x.first) || G.vs[0], feito = this.C.ref ??= {}; let novo = false;
+    for (const [u, n] of [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]) {
+      const b = UN[u].b; if (feito[u] || !v.lv[b]) continue;
+      const per = utime(v, u); (v.tr[b] ??= []).push({ u, n, left: per, per }); feito[u] = 1; novo = true;
+    }
+    if (novo) { W.ev++; await this.ctx.storage.put('contas', this.C) }
   }
   async keep() {
     const W = this.W, s = JSON.stringify(W); this.saved = Date.now(); await this.ctx.storage.put('mundo', s);
