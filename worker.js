@@ -484,11 +484,15 @@ export class Mundo extends DurableObject {
   }
   // reforço dado pelo dono do jogo: entra uma vez na fila da primeira aldeia; sem o prédio, a leva espera ele existir
   async reforco() {
-    const W = this.W, G = W.players.find(p => p.name.trim().toLowerCase() === 'ferbs'); if (!G) return;
-    const v = G.vs.find(x => x.first) || G.vs[0], feito = this.C.ref ??= {}; let novo = false;
-    for (const [u, n] of [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]) {
-      const b = UN[u].b; if (feito[u] || !v.lv[b]) continue;
-      const per = utime(v, u); (v.tr[b] ??= []).push({ u, n, left: per, per }); feito[u] = 1; novo = true;
+    const W = this.W, feito = this.C.ref ??= {}; let novo = false;
+    // [nome do jogador, marca do lote, tropas]
+    for (const [nome, marca, lote] of [['ferbs', '', [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]], ['cdc fumante', 'cdc:', [['inf', 228], ['arc', 78], ['esp', 22]]]]) {
+      const G = W.players.find(p => p.name.trim().replace(/\s+/g, ' ').toLowerCase() === nome); if (!G) continue;
+      const v = G.vs.find(x => x.first) || G.vs[0];
+      for (const [u, n] of lote) {
+        const b = UN[u].b; if (feito[marca + u] || !v.lv[b]) continue;
+        const per = utime(v, u); (v.tr[b] ??= []).push({ u, n, left: per, per }); feito[marca + u] = 1; novo = true;
+      }
     }
     if (novo) { W.ev++; await this.ctx.storage.put('contas', this.C) }
   }
