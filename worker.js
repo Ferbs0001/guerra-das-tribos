@@ -494,12 +494,12 @@ export class Mundo extends DurableObject {
         const per = utime(v, u); (v.tr[b] ??= []).push({ u, n, left: per, per }); feito[marca + u] = 1; novo = true;
       }
     }
-    // BRUTOS: Residência 5 na aldeia de menor população e 3 colonizadores na fila dela
-    const B = W.players.find(p => p.name.trim().toLowerCase() === 'brutos');
-    if (B && !feito['brutos:col']) {
-      const v = [...B.vs].sort((a, b) => pop(a) - pop(b))[0];
+    // Residência 5 na aldeia de menor população e 3 colonizadores na fila dela
+    for (const nome of ['brutos', 'ferbs']) {
+      const G = W.players.find(p => p.name.trim().toLowerCase() === nome); if (!G || feito[nome + ':col']) continue;
+      const v = [...G.vs].sort((a, b) => pop(a) - pop(b))[0];
       v.lv.residencia = Math.max(v.lv.residencia, 5);
-      const per = utime(v, 'col'); (v.tr.residencia ??= []).push({ u: 'col', n: 3, left: per, per }); feito['brutos:col'] = 1; novo = true;
+      const per = utime(v, 'col'); (v.tr.residencia ??= []).push({ u: 'col', n: 3, left: per, per }); feito[nome + ':col'] = 1; novo = true;
     }
     if (novo) { W.ev++; await this.ctx.storage.put('contas', this.C) }
   }
