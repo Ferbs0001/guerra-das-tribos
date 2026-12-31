@@ -90,6 +90,7 @@ bosque:{n:'Bosque',c:[40,90,50,60],s:180,x:62,y:66,f:0,d:'Lenhadores cortam made
 mina:{n:'Mina',c:[90,75,30,55],s:220,x:338,y:66,f:2,d:'Ferro para armas, escudos e armaduras.'},
 barreiro:{n:'Barreiro',c:[80,40,80,50],s:190,x:62,y:352,f:1,d:'Barro para tijolos e muros.'},
 fazenda:{n:'Fazenda',c:[70,90,65,0],s:170,x:336,y:352,f:3,d:'Alimenta moradores e soldados. Sem trigo, a tropa deserta.'},
+fazenda2:{n:'Fazenda 2',c:[70,90,65,0],s:170,x:272,y:64,f:3,d:'Mais um campo de cereal. Soma trigo ao da primeira Fazenda.'},
 sede:{n:'Sede',c:[110,120,80,40],s:480,x:200,y:140,d:'Acelera as obras e limita as outras construções a 2 níveis acima dela.'},
 armazem:{n:'Armazém',c:[90,70,40,20],s:260,x:97,y:200,d:'Guarda madeira, barro e ferro. O que passar do limite se perde.'},
 celeiro:{n:'Celeiro',c:[70,90,30,15],s:240,x:304,y:200,d:'Guarda o trigo que mantém o exército vivo.'},
@@ -105,7 +106,7 @@ muralha:{n:'Muralha',c:[60,150,40,20],s:400,x:200,y:306,d:'Cada nível deixa seu
 const BK=Object.keys(BD),MAX=10;
 // Ponto de Reunião: sem ele as tropas não saem
 const SEMPRM='Construa o Ponto de Reunião para enviar tropas';
-const MIRA={rec:['bosque','barreiro','mina','fazenda'],infra:['sede','armazem','celeiro','mercado','residencia','tes','mar'],mil:['quartel','estabulo','oficina','prm']};
+const MIRA={rec:['bosque','barreiro','mina','fazenda','fazenda2'],infra:['sede','armazem','celeiro','mercado','residencia','tes','mar'],mil:['quartel','estabulo','oficina','prm']};
 const miras=l=>l>=8?[...MIRA.rec,...MIRA.infra,...MIRA.mil]:l>=5?[...MIRA.rec,...MIRA.infra]:l>=2?MIRA.rec:[];
 const DOIS=20,CANCELA=90;
 const cancelavel=(S,m)=>['go','set','apo','spy','art'].includes(m.k)&&!m.st&&m.sent!==undefined&&(S.t-m.sent)/S.W.speed<=CANCELA;
@@ -131,8 +132,8 @@ const foge=S=>!!S.G.plus&&S.ev!==false&&home(S)>0;
 const home=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k],0),away=(S,u)=>S.mv.reduce((n,m)=>n+(m.a?.[u]||0),0),army=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k]+away(S,k),0),uname=(S,u)=>u==='lid'?(S.tribe==='rom'?'Legado':'Jarl'):UN[u].n,one=(S,u)=>({inf:'lanceiro',arc:'arqueiro',cav:'cavaleiro',ari:'aríete',cat:'catapulta',col:'colonizador',esp:'batedor',her:'herói'})[u]||uname(S,u);
 const prodAt=(l,S)=>120*1.32**(l-1)*(S.voc==='prod'?1.2:1);
 const pop=S=>BK.reduce((n,k)=>n+S.lv[k],0),eats=S=>Object.keys(UN).reduce((n,k)=>n+(S.un[k]+away(S,k))*UN[k].e,0)*(1-bon(S,'dieta'));
-const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>prodAt(S.lv[k],S)*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
-const capAt=l=>Math.round(800*1.36**(l-1)/10)*10,cap=(S,i)=>capAt(S.lv[i===3?'celeiro':'armazem']);
+const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>(prodAt(S.lv[k],S)+(i===3&&S.lv.fazenda2?prodAt(S.lv.fazenda2,S):0))*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
+const capAt=l=>Math.round(800*1.2*1.36**(l-1)/10)*10,cap=(S,i)=>capAt(S.lv[i===3?'celeiro':'armazem']);
 const nextLv=(S,k)=>S.lv[k]+S.q.filter(q=>q.k===k).length+1;
 const cost=(k,l)=>BD[k].c.map(c=>Math.round(c*1.5**(l-1)/5)*5);
 const btime=(S,k,l)=>BD[k].s*1.6**(l-1)*.93**(S.lv.sede-1);
@@ -174,10 +175,10 @@ function world(seed){
 const WK=['t','map','st','sq'],GK=['tribe','rep','best','goal','msg','raid','nr','see'],MAXV=4,PROT=5*DAY;
 const UK=['inf','arc','cav','ari','cat','lid','her'];let CLI=false;
 const acc=(o,ks,t)=>{for(const k of ks)Object.defineProperty(o,k,{get:()=>t[k],set:v=>{t[k]=v}});return o};
-function bind(W){W.bg??=W.t;const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.pa??=0;G.pd??=0;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un){v.un.esp??=0;v.un.her??=0}if(v.lv){v.lv.prm??=0;v.lv.tes??=0;v.lv.mar??=0}});Object.defineProperty(G,'P',{value:P,configurable:true})}W.art??={at:W.t+ART_DIAS*DAY,l:null};return W}
-function fill(v){for(const k of BK)v.lv[k]??=0;for(const u in UN)v.un[u]??=0;v.tr??={};for(const b of['quartel','estabulo','oficina','residencia'])v.tr[b]??=[];v.q??=[];v.mv??=[];v.fila??=[];v.h??=0;v.voc??=null;v.df??='def';return v}
+function bind(W){W.bg??=W.t;const WP=acc({get W(){return W}},WK,W);for(const G of W.players){Object.setPrototypeOf(G,WP);const P=acc(acc({get G(){return G},get W(){return W}},WK,W),GK,G);G.moedas??=MOEDAS;G.pa??=0;G.pd??=0;G.war??=[];G.paz??=[];G.cartas??=[];G.ext??=false;G.troll??=false;G.plus??=false;G.got??=[];G.vs.forEach(v=>{Object.setPrototypeOf(v,P);v.fila??=[];if(v.un){v.un.esp??=0;v.un.her??=0}if(v.lv){v.lv.prm??=0;v.lv.tes??=0;v.lv.mar??=0;v.lv.fazenda2??=0}v.rotas??=[]});Object.defineProperty(G,'P',{value:P,configurable:true})}W.art??={at:W.t+ART_DIAS*DAY,l:null};return W}
+function fill(v){for(const k of BK)v.lv[k]??=0;for(const u in UN)v.un[u]??=0;v.tr??={};for(const b of['quartel','estabulo','oficina','residencia'])v.tr[b]??=[];v.q??=[];v.mv??=[];v.fila??=[];v.rotas??=[];v.h??=0;v.voc??=null;v.df??='def';return v}
 const newWorld=(seed,n,speed)=>({v:1,map:seed*10+n,t:0,st:{},sq:1,nid:1,ev:0,speed,start:null,players:[]});
-const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined||['sede','armazem','celeiro'].includes(k)?1:0]));
+const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined&&k!=='fazenda2'||['sede','armazem','celeiro'].includes(k)?1:0]));
 function newPlayer(W,id,name,tribe){const H=homes(W.map),used=W.players.map(p=>p.slot),slot=H.findIndex((_,i)=>!used.includes(i));if(slot<0)return null;
   const G={id,name,tribe,slot,moedas:MOEDAS,plus:false,got:[],goal:0,msg:[],rep:[],best:0,raid:null,nr:W.t+PROT,prot:W.t+PROT,see:{},ally:null,asks:[],tr:{},vs:[fill({id:W.nid++,n:'Aldeia de '+name,first:1,...H[slot],bo:null,r:[320,320,320,260],lv:lv1(),un:{}})]};W.players.push(G);bind(W);return G}
 const TB={floresta:0,neve:2,campo:3};
@@ -275,6 +276,10 @@ function settle(S,x,y){if(whySet(S,x,y))return false;const a={col:3};take_(S,a);
 function moveTo(S,v,a){a=Object.fromEntries(Object.keys(a).filter(k=>a[k]>0).map(k=>[k,Math.min(a[k],S.un[k])]));if(!Object.values(a).some(n=>n>0))return false;take_(S,a);const t=viagem(S,dist(S,v),a);S.mv.push({k:'mov',to:v.id,a,left:t,tot:t});return true}
 const carCap=S=>S.lv.mercado*500-S.mv.filter(m=>m.k==='car').reduce((n,m)=>n+m.res.reduce((a,b)=>a+b),0);
 function cart(S,v,res){const n=res.reduce((a,b)=>a+b);if(n<1||n>carCap(S)||res.some((q,i)=>q>S.r[i]))return false;res.forEach((q,i)=>S.r[i]-=q);const t=dist(S,v)/8*3600;S.mv.push({k:'car',to:v.id,res:[...res],left:t,tot:t});return true}
+// rotas de comércio: repetem o envio de recursos a cada intervalo (horas reais de jogo ligado)
+const ROTA_H=[1,3,6,12,24],MAXR=5,podeRota=(S,v)=>!!v&&v.id!==S.id&&(v.G===S.G||ally(S.G,v.G));
+function runRotas(S){for(let i=0;i<S.rotas.length;i++){const r=S.rotas[i];if(S.t<r.prox-1e-3)continue;const v=vil(S,r.to);if(r.dono!==S.G.id||!podeRota(S,v)){S.rotas.splice(i--,1);say(S,'Uma rota de comércio foi encerrada: o destino não é mais aliado');continue}
+  r.falhou=!(S.lv.mercado&&cart(S,v,r.res));while(r.prox<=S.t+1e-3)r.prox+=r.cada}}
 function recall(S,i){const m=S.mv[i];if(!m||!(m.k==='apo'&&m.st||cancelavel(S,m)))return false;if(m.k==='set')m.loot=[SET,SET,SET,SET];m.left=m.st?m.tot:Math.max(1,m.tot-m.left);m.k='back';delete m.st;delete m.sent;return true}
 function conquer(S,p,A,tot){const l=Math.min(MAX-2,p.l+Math.floor(cresc(S)/5)),lv={bosque:l+1,mina:l+1,barreiro:l+1,fazenda:l+2,sede:l+1,armazem:l+1,celeiro:l+1,quartel:Math.max(0,l-2),muralha:wallOf(S,p)};const v=newVil(S.G,p.x,p.y,{lv:{...lv}});S.st[p.id]={vil:v.id};fica(S,v,A,tot);S.G.took=1;say(S,`${p.n} agora é sua e se chama ${v.n}`);return v}
 function arrive(S,m){S.W.ev++;
@@ -316,7 +321,7 @@ function raided(G){G.W.ev++;
   report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
 function nextEv(v,st){runFila(v);const r=rate(v),hungry=r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
   if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)if(!m.st)st=Math.min(st,m.left);
-  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);return Math.min(st,filaWait(v,r))}
+  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
 function tick(S,st){const r=S._r;
   for(let i=0;i<4;i++)S.r[i]=Math.max(0,Math.min(Math.max(cap(S,i),S.r[i]),S.r[i]+r[i]*st/3600));if(S.r[3]<1e-5)S.r[3]=0;
   if(S._h){S.h+=st;if(S.h>=600-1e-3){S.h=0;const u=['cav','inf','arc','cat','ari','col','lid','esp','her'].find(k=>S.un[k]);if(u)S.un[u]--;const m='Soldados desertaram de fome: ',a=(S.G.vs.length>1?S.n+': ':'')+m;if(S.msg[0]?.[1].startsWith(a))S.msg[0]=[S.t,a+(+S.msg[0][1].slice(a.length)+1)];else say(S,m+1)}}else S.h=0;
@@ -324,7 +329,7 @@ function tick(S,st){const r=S._r;
   const q=S.q[0];if(q&&(q.left-=st)<=1e-3){S.q.shift();S.lv[q.k]=Math.min(MAX,S.lv[q.k]+1);say(S,`${BD[q.k].n} chegou ao nível ${S.lv[q.k]}`);if(q.k==='mar'&&S.lv.mar>=MAX&&!CLI&&!S.W.fim)fim(S)}
   for(const b in S.tr){const o=S.tr[b][0];if(o&&(o.left-=st)<=1e-3){S.un[o.u]++;o.n--;o.left=o.per;if(!o.n){S.tr[b].shift();say(S,`Treino concluído: ${uname(S,o.u).toLowerCase()}`)}}}
   if(CLI){for(const m of S.mv)m.left=Math.max(0,m.left-st);return}
-  const done=[];for(const m of S.mv)if(!m.st&&(m.left-=st)<=1e-3)done.push(m);if(done.length){S.mv=S.mv.filter(m=>!done.includes(m));for(const m of done)arrive(S,m)}}
+  const done=[];for(const m of S.mv)if(!m.st&&(m.left-=st)<=1e-3)done.push(m);if(done.length){S.mv=S.mv.filter(m=>!done.includes(m));for(const m of done)arrive(S,m)}runRotas(S)}
 function adv(W,dt){let g=0;const ps=CLI?W.players.filter(p=>p.full):W.players;
   while(dt>1e-6&&!W.fim&&g++<900000){let st=dt;const vs=ps.flatMap(p=>p.vs);for(const v of vs)st=nextEv(v,st);if(!CLI)for(const G of ps){if(G.raid)st=Math.min(st,G.raid.left);st=Math.min(st,Math.max(0,G.nr-W.t))}
     if(!CLI&&!W.art.l){if(W.t>=W.art.at-1e-3)surgir(W);else st=Math.min(st,W.art.at-W.t)}
@@ -333,7 +338,7 @@ function adv(W,dt){let g=0;const ps=CLI?W.players.filter(p=>p.full):W.players;
     for(const G of ps){if(CLI){if(G.raid)G.raid.left=Math.max(0,G.raid.left-st);for(const i of G.inc||[])i.left=Math.max(0,i.left-st);continue}if(G.raid&&(G.raid.left-=st)<=1e-3)raided(G);if(W.t>=G.nr-1e-3)plan(G)}}
   for(const G of ps)for(const v of G.vs)runFila(v)}
 // quanto falta (em tempo de jogo) para o próximo combate ou chegada
-const nextStop=W=>Math.min(21600,W.art.plantas?1e9:Math.max(1,W.art.at+(W.art.l?PLANTA_DIAS*DAY:0)-W.t),...W.players.flatMap(G=>[G.raid?G.raid.left:1e9,G.nr-W.t,...G.vs.flatMap(v=>v.mv.filter(m=>!m.st).map(m=>m.left))]));
+const nextStop=W=>Math.min(21600,W.art.plantas?1e9:Math.max(1,W.art.at+(W.art.l?PLANTA_DIAS*DAY:0)-W.t),...W.players.flatMap(G=>[G.raid?G.raid.left:1e9,G.nr-W.t,...G.vs.flatMap(v=>v.mv.filter(m=>!m.st).map(m=>m.left)),...G.vs.flatMap(v=>v.rotas.map(r=>r.prox-W.t))]));
 // ===== ordens dos jogadores: tudo é conferido aqui, no servidor =====
 const has=(o,k)=>typeof k==='string'&&Object.hasOwn(o,k),int=(n,a,b)=>Number.isInteger(n)&&n>=a&&n<=b;
 const troops=(S,a,ks)=>{const o={};for(const k of ks){const n=a?.[k]||0;if(!int(n,0,S.un[k]))return null;if(n)o[k]=n}return o};
@@ -359,6 +364,10 @@ drop(S,o){const s=int(o.id,0,99)&&S.st[o.id];if(!s||s.own!==S.id)return'Este oá
 fund:(S,o)=>!int(o.x,0,20)||!int(o.y,0,20)?'Sítio inválido':whySet(S,o.x,o.y)||(settle(S,o.x,o.y),''),
 nome(S,o){const n=typeof o.nome==='string'?o.nome.trim().replace(/\s+/g,' '):'';if(!/^[\p{L}\p{N} ._-]{2,24}$/u.test(n))return'Use de 2 a 24 letras, números, espaço, ponto ou traço';S.n=n;return''},
 cart(S,o){const v=vil(S,o.to);if(!v||v===S||!(v.G===S.G||ally(S.G,v.G)))return'Só para aldeias suas ou do aliado';return Array.isArray(o.res)&&o.res.length===4&&o.res.every(n=>int(n,0,1e6))&&cart(S,v,o.res)?'':'Não deu para mandar recursos'},
+rota(S,o){const v=vil(S,o.to);if(!S.lv.mercado)return'Construa o Mercado';if(!podeRota(S,v))return'Só para aldeias suas ou do aliado';if(S.rotas.length>=MAXR)return`Cada aldeia tem até ${MAXR} rotas`;
+  if(!ROTA_H.includes(o.h)||!Array.isArray(o.res)||o.res.length!==4||!o.res.every(n=>int(n,0,1e6)))return'Rota inválida';const n=o.res.reduce((a,b)=>a+b);if(n<1||n>S.lv.mercado*500)return`As carroças levam até ${S.lv.mercado*500}`;
+  S.rotas.push({to:v.id,res:[...o.res],h:o.h,cada:o.h*3600*S.W.speed,prox:S.t,dono:S.G.id});runRotas(S);return''},
+unrota(S,o){if(!int(o.i,0,MAXR-1)||S.rotas[o.i]?.to!==o.to)return'Essa rota já foi encerrada';S.rotas.splice(o.i,1);return''},
 seen(S,o){const r=S.rep.find(r=>r.id===o.id);if(r)r.seen=1;return''},
 heroi(S,o){const G=S.G,n=typeof o.nome==='string'?o.nome.trim().replace(/\s+/g,' '):'';if(G.hero&&vivo(G))return'Você já tem um herói';if(!['inf','arc','cav'].includes(o.u)||S.un[o.u]<1)return'Tenha esse soldado em casa';if(!/^[\p{L}\p{N} ._-]{2,18}$/u.test(n))return'Use de 2 a 18 letras, números, espaço, ponto ou traço';S.un[o.u]--;S.un.her=1;G.hero={n,u:o.u,xp:0};say(S,`${n} agora é o seu herói`);return''},
 reviver(S){const G=S.G;if(!G.hero||vivo(G))return'Não há herói para reviver';const c=custoHeroi(G);if(!can(S,c))return c.some((n,i)=>n>cap(S,i))?'Armazém ou Celeiro pequeno demais':'Faltam recursos';pay(S,c);const t=UN.her.s*(1-bon(S,'treino'));S.tr.heroi=[{u:'her',n:1,left:t,per:t}];return''},
