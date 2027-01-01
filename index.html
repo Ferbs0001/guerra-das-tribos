@@ -71,7 +71,7 @@ button{border:1px solid var(--line);background:linear-gradient(var(--hi),var(--d
 .goal{background:linear-gradient(var(--hi),var(--deep));color:#fff;border:2px solid var(--line)}.goal .soft{color:var(--soft)}
 .goal button{background:linear-gradient(#ffd968,#d99b22);color:#231a08}
 .row img{object-fit:contain}.heroimg{display:block;width:150px;margin:0 auto}.cost img{width:20px;height:20px;object-fit:contain;vertical-align:-5px}.artimg{width:64px;height:64px;object-fit:contain;flex:none}
-#stage{height:min(130vw,74svh);background:#6f9a3e;border-bottom:2px solid var(--line)}
+#stage{height:min(138vw,76svh);background:#6f9a3e;border-bottom:2px solid var(--line)}
 .pin{border:1px solid var(--line);box-shadow:0 2px 4px #0007;background:#101c28ee;font-size:12px}
 #cv{cursor:pointer}
 @media(min-width:860px){
@@ -588,7 +588,7 @@ const povo=t=>t==='vik'||t==='rom'?t:null;
 function im(c,n,x,y,w){const i=art(n);if(!i)return false;const h=w*i.naturalHeight/i.naturalWidth;c.drawImage(i,x-w/2,y-h/2,w,h);return true}
 function artTropa(x,t,k){const i=povo(t)&&art('u-'+t+'-'+k);if(!i)return false;const s=Math.min(46/i.naturalWidth,42/i.naturalHeight),w=i.naturalWidth*s,h=i.naturalHeight*s;x.drawImage(i,-w/2,3-h,w,h);return true}
 // aldeia: [x, y, largura] de cada lugar
-const VW=480,VH=620,POS={mar:[240,48,96],tes:[338,62,68],bosque:[58,62,100],mina:[428,64,96],sede:[240,196,116],oficina:[136,224,70],residencia:[344,224,70],armazem:[100,294,72],prm:[240,292,66],celeiro:[380,294,72],quartel:[140,370,74],mercado:[240,382,62],estabulo:[340,370,74],muralha:[240,520,90],barreiro:[52,558,100],fazenda:[430,558,100],fazenda2:[340,586,72]};
+const VW=480,VH=660,POS={mar:[240,48,96],tes:[194,408,64],bosque:[58,66,100],mina:[428,66,96],sede:[240,196,116],oficina:[136,224,70],residencia:[344,224,70],armazem:[100,298,72],prm:[240,296,66],celeiro:[380,298,72],quartel:[132,372,74],mercado:[288,408,62],estabulo:[348,372,74],muralha:[240,560,90],barreiro:[52,598,100],fazenda:[430,598,100],fazenda2:[340,616,72]};
 const pinY=k=>POS[k][1]+(k==='muralha'?0:POS[k][2]*.36);
 const P={vik:{a:'#2f79a3',b:'#1e5472',m:'#c4ccd0',h:'#7d5a36',skin:'#e9b98f',x:'#f1e6cc'},rom:{a:'#c23038',b:'#8a1a22',m:'#d9a93c',h:'#8b4a2b',skin:'#d9a27a',x:'#f4cf5a'}};
 const el=(c,x,y,rx,ry,f,r=0)=>{c.fillStyle=f;c.beginPath();c.ellipse(x,y,rx,ry,r,0,7);c.fill()};
@@ -691,15 +691,15 @@ function wall(c,l,front){const pts=[];const N=44;for(let i=0;i<=N;i++){const a=(
   if(front)for(const q of[-21,21]){const X=CW+q,Y=CH+RY,m=stone?'#b8ac99':'#86602f';c.fillStyle=m;c.fillRect(X-6,Y-h-11,12,h+12);c.fillStyle=stone?'#8f8473':'#664620';c.fillRect(X+1,Y-h-11,5,h+12);poly(c,ST[S.tribe].r,X-9,Y-h-10,X+9,Y-h-10,X,Y-h-22);flag(c,X,Y-h-20,14)}}
 function layer(){
   lay=document.createElement('canvas');lay.width=cv.width;lay.height=cv.height;const c=lay.getContext('2d'),t=S.tribe;c.fillStyle='#6f9a3e';c.fillRect(0,0,lay.width,lay.height);c.setTransform(sc,0,0,sc,ox,oy);c.imageSmoothingQuality='high';
-  const chao=art('bg-aldeia');if(chao){const s=.94;c.drawImage(chao,240-510*s,312-515*s,1024*s,1024*s)}
+  const chao=art('bg-aldeia');if(chao){const s=1;c.drawImage(chao,240-510*s,330-515*s,1024*s,1024*s)}
   const muro=S.lv.muralha&&art('wall-'+t),parte=(a,b,y,h)=>{if(muro)c.drawImage(muro,0,muro.naturalHeight*a,muro.naturalWidth,muro.naturalHeight*(b-a),4,y,472,h)};
-  parte(0,.321,70,121);parte(.32,.62,190,231);
+  parte(0,.321,70,121);parte(.32,.56,190,251);
   for(const k of Object.keys(POS).sort((a,b)=>POS[a][1]-POS[b][1])){if(k==='muralha')continue;const[x,y,w0]=POS[k],w=k==='sede'&&t==='vik'?90:w0,l=S.lv[k],obra=S.q[0]?.k===k,n=k==='fazenda2'?'fazenda':k;if(k==='mar'&&!l&&!S.W.art?.plantas)continue;
     if(!l){if(!im(c,'b-'+t+'-'+(obra?'obra':'vazio'),x,y,w*.82))el(c,x,y,w*.35,w*.17,'#b9a067')}
     else{if(!im(c,'b-'+t+'-'+n,x,y,w))(DR[k]||DR.fazenda)(c,x,y,l);if(obra)im(c,'b-'+t+'-obra',x+w*.3,y+w*.15,w*.55)}}
-  parte(.62,1,420,122);
-  if(S.q[0]?.k==='muralha')im(c,'b-'+t+'-obra',292,522,52);
-  for(const u of['cav','inf','arc']){const n=Math.min(8,Math.ceil(S.un[u]/5)),rw={cav:0,inf:1,arc:2}[u];for(let j=0;j<n;j++)c.drawImage(spr(t,u,0),178-j*(u==='cav'?11:9)-16,562+rw*17-22,36,33)}
+  parte(.56,1,440,162);
+  if(S.q[0]?.k==='muralha')im(c,'b-'+t+'-obra',292,562,52);
+  for(const u of['cav','inf','arc']){const n=Math.min(8,Math.ceil(S.un[u]/5)),rw={cav:0,inf:1,arc:2}[u];for(let j=0;j<n;j++)c.drawImage(spr(t,u,0),178-j*(u==='cav'?11:9)-16,602+rw*17-22,36,33)}
 }
 const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
 function draw(dt){
