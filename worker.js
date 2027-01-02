@@ -243,7 +243,8 @@ function espiaV(S,D,m){const A0=S.G,B0=D.G,n=m.a?.esp||0,volta=q=>{if(q>0)S.mv.p
   if(n&&!vivos){say(S,`Nenhum batedor voltou de ${D.n}`);carta(A0,'Sentinelas',`Seus ${n} batedores foram pegos em ${D.n}. Nenhuma informação.`);return}
   const o=S.see['v'+D.id]||{},old={...o,te:o.te??(o.lv?o.t:undefined),tr:o.tr??(o.r?o.t:undefined)},tropas={a:Object.fromEntries(Object.keys(UN).map(k=>[k,D.un[k]+sup.reduce((t,x)=>t+(x.m.a[k]||0),0)])),t:S.t},R={r:D.r.map(Math.floor),p:rate(D),tr:S.t},E={w:D.lv.muralha,lv:{...D.lv},l:Math.floor(loyV(D)),te:S.t};
   S.see['v'+D.id]={...old,...tropas,...(m.md==='ed'?E:m.md==='rt'?R:{...R,...E})};volta(vivos);say(S,mortos?`Espionagem em ${D.n}: ${mortos} batedores não voltaram`:`Os batedores espiaram ${D.n}`)}
-function report(S,r){S.rep.unshift({id:S.sq++,t:S.t,vn:S.n,...r});S.rep.length=Math.min(10,S.rep.length)}
+function report(S,r){S.rep.unshift({id:S.sq++,t:S.t,vn:S.n,...r});S.rep.length=Math.min(10,S.rep.length);
+  if(r.em){const H=S.G.hist??=[];H.unshift({x:r.em.x,y:r.em.y,t:S.t,vn:S.n,who:r.who,def:r.def?1:0,me:r.me?1:0,w:r.w,a:r.a,z:r.z,loot:r.loot});H.length=Math.min(80,H.length)}}
 function why(S,p,a){if(!S.lv.prm)return SEMPRM;const o=S.st[p.id];if(o?.own){const w=peace(S,vil(S,o.own).G);if(w)return w}if(S.mv.filter(m=>m.k==='go'||m.k==='back'||m.k==='art').length>2)return'Máximo de 3 marchas por vez';
   if(p.t==='oas'){const n=owned(S).length+S.mv.filter(m=>m.k==='go'&&site(S,m.id).t==='oas').length;if(n>=oasMax(S))return n>=3?'Limite de 3 oásis':`Exige Sede nível ${[3,6,9][n]}`;if(a.lid)return'O líder só conquista aldeias'}
   if(a.lid&&S.G.vs.length>=MAXV)return'Limite de 4 aldeias';return sum(a)?'':'Escolha os soldados'}
@@ -271,8 +272,8 @@ function arriveV(S,m){
   if(!conq&&!m.raid&&r.w===0){const x=artDe(S.W,D.id);if(x)capturar(S,x,A,D.lv.tes===0?'':'a Tesouraria deles continua de pé (mire as catapultas nela)',fx)}
   if(conq){fx.push(`${D.n} agora pertence a ${A0.name}.`);const x=artDe(S.W,D.id);if(x)x.on=S.t+ART_ESPERA}
   const nom=[A0.name,B0.name],o={loot,fx,nom,pvp:1,conq};
-  report(S,{...r,...o,who:D.first?D.n:`${D.n}, de ${B0.name}`});
-  report(D,{...r,...o,s:r.s&&[{...r.s[0],tribe:S.tribe+'2'},{...r.s[1],tribe:D.tribe}],who:S.first?A0.name:`${A0.name}, de ${S.n}`,def:true,me:1});
+  const em={x:D.x,y:D.y};report(S,{...r,...o,em,who:D.first?D.n:`${D.n}, de ${B0.name}`});
+  report(D,{...r,...o,em,s:r.s&&[{...r.s[0],tribe:S.tribe+'2'},{...r.s[1],tribe:D.tribe}],who:S.first?A0.name:`${A0.name}, de ${S.n}`,def:true,me:1});
   say(S,`${r.w?'Derrota contra':'Vitória contra'} ${D.n}`);say(D,r.w?`${D.n} resistiu a ${A0.name}`:`${A0.name} venceu em ${D.n}`);
   if(conq){B0.vs=B0.vs.filter(v=>v!==D);const f=B0.vs[0];for(const x of D.mv)if(x.a)f.mv.push({...x,k:'back',st:undefined,left:x.st?x.tot:x.left||x.tot,loot:null});for(const{m:x}of apoios(D))devolve(x);D.mv=[];D.q=[];B0.moedas+=D.fila.length;D.fila=[];if(ev)for(const k in UN)if(k!=='lid')f.un[k]+=D.un[k];for(const b in D.tr)D.tr[b]=[];for(const k in UN)D.un[k]=0;fica(S,D,A,m.tot);D.voc=null;D.loy=50;D.lt=S.t;if(B0.raid?.v===D.id)B0.raid=null;A0.vs.push(D);Object.setPrototypeOf(D,A0.P);A0.took=1;gain(D,loot);return}
   if(sum(A))S.mv.push({k:'back',tv:D.id,a:A,loot,left:m.tot,tot:m.tot})}
@@ -318,7 +319,7 @@ function arrive(S,m){S.W.ev++;
   const T=S.t,n={a:r.z[1],t:T,own,sl};if(bar){Object.assign(n,{r:pl-(loot?loot[0]:0),wl,wt:T,fo,ft:T,loy,lt:T});if(r.w===0)S.see['s'+p.id]={a:r.z[1],r:n.r,t:T,w:wl,f:fo,l:loy}}
   S.st[p.id]=n;
   if(conq){const v=conquer(S,p,A,m.tot);gain(v,loot);fx.push(`A aldeia é sua! O exército ficou lá como reforço, e ela agora se chama ${v.n}.`)}
-  report(S,{...r,who:p.n,l:p.l,loot,own:!bar&&own===S.id,fx,conq});if(!conq)say(S,`${r.w?'Derrota contra':'Vitória contra'} ${p.n}`);
+  report(S,{...r,em:{x:p.x,y:p.y},who:p.n,l:p.l,loot,own:!bar&&own===S.id,fx,conq});if(!conq)say(S,`${r.w?'Derrota contra':'Vitória contra'} ${p.n}`);
   if(!conq&&sum(A))S.mv.push({k:'back',id:p.id,a:A,loot,left:m.tot,tot:m.tot})}
 function raided(G){G.W.ev++;
   const q=G.raid,S=G.vs.find(v=>v.id===q.v)||G.vs[0],p=site(S,q.id),seed=Math.floor(hs(p.id,G.sq,G.map+Math.floor(G.t))*1e9);G.raid=null;let r;const ev=foge(S),dd=defensores(S,ev),me=dd.tot,fx=[];if(ev)fx.push('Suas tropas se esconderam antes do ataque (evasão do Plus).');
@@ -327,7 +328,7 @@ function raided(G){G.W.ev++;
   else r=clash({hr:donoHeroi(S,dd),tribe:S.tribe,army:me,form:S.df,hx:(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1)*(1+bon(S,'forte'))},{tribe:'bar',army:q.a,form:FK[Math.floor(hs(seed,1,2)*2)]},'campo',seed);
   xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);let loot=null;
   if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
-  report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
+  report(S,{...r,em:{x:S.x,y:S.y},who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
 function nextEv(v,st){runFila(v);const r=rate(v),semFome=v.W.fomeAte>v.W.t,hungry=!semFome&&r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
   if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)if(!m.st)st=Math.min(st,m.left);
   if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(semFome)st=Math.min(st,v.W.fomeAte-v.W.t);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
@@ -477,7 +478,7 @@ function chegaArt(S,m){const x=(S.W.art.l||[]).find(a=>a.id===m.ar),volta=a=>{if
   let r;if(!sum(foe))r={w:0,z:[m.a,foe],a:[m.a,foe],g:'campo',s:null};else r=clash({tribe:S.tribe,army:m.a,form:m.f,hr:m.a.her&&heroi(S.G)},{tribe:'bar',army:foe,form:FK[Math.floor(hs(seed,1,2)*3)],hx:1+.04*ART_GUARDA[x.sz]},world(S.map).ter(x.x,x.y),seed);
   const A={...r.z[0]};xp(S.G,m.a,r,1,fx);S.G.pa+=mortos(r,1);x.a=r.z[1];x.t=S.t;
   if(r.w===0)capturar(S,x,A,(A.cat||0)>=ART_CAT[x.sz]?'':`faltaram catapultas para derrubar a Tesouraria deles (precisa de ${ART_CAT[x.sz]} sobreviventes)`,fx);
-  report(S,{...r,who:nome,loot:null,fx});say(S,`${r.w?'Derrota contra':'Vitória contra'} os ${nome}`);volta(A)}
+  report(S,{...r,em:{x:x.x,y:x.y},who:nome,loot:null,fx});say(S,`${r.w?'Derrota contra':'Vitória contra'} os ${nome}`);volta(A)}
 // ===== dica do momento =====
 function tip(S){if(S.G.inc?.some(i=>i.to===S.id))return'Outro jogador está vindo te atacar. Decida logo: treinar e defender, ou tirar tropas e recursos daqui.';const r=rate(S),n=home(S),lo=[0,1,2,3].filter(i=>S.r[i]>=cap(S,i)-1);
   if(S.G.raid?.v===S.id)return n<sum(S.G.raid.a)?'Vem ataque aí e eles são mais que você. Treine o que der, deixe as tropas em casa e gaste os recursos antes que levem.':'Vem ataque aí. Mantenha as tropas em casa até a luta acabar.';
@@ -588,7 +589,7 @@ export class Mundo extends DurableObject {
     for (const i in W.st) { const o = W.st[i], p = {}; for (const k of ['own', 'vil', 'loy', 'lt']) if (o[k] !== undefined) p[k] = o[k]; if (Object.keys(p).length) st[i] = p }
     const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0) || bon(G.vs.find(x => x.id === m.tv), 'aguia')) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
-      eu, inc, adm, pausa: Date.now() < PAUSA[1] ? { ini: PAUSA[0], fim: PAUSA[1], agora: Date.now() } : null, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
+      eu, inc, adm, aliado: (a => a ? { n: a.name, h: a.hist || [] } : null)(W.players.find(p => p.id === G.ally && p.ally === G.id)), pausa: Date.now() < PAUSA[1] ? { ini: PAUSA[0], fim: PAUSA[1], agora: Date.now() } : null, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
         t: W.t, fomeAte: W.fomeAte, bg: W.bg, art: W.art, fim: W.fim, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
         players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, pa: p.pa, pd: p.pd, hero: p.hero && { n: p.hero.n, xp: p.hero.xp }, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
       }
