@@ -772,8 +772,8 @@ const mc=$('mc'),mg=mc.getContext('2d'),TL=40;
 function hut(c,x,y,s,w,r){el(c,x+3*s,y+1,9*s,3*s,'#0003');c.fillStyle=w;c.fillRect(x-6*s,y-7*s,12*s,8*s);c.fillStyle='#2b1b0e';c.fillRect(x-1.6*s,y-5*s,3.2*s,6*s);poly(c,r[1],x-9*s,y-6*s,x+9*s,y-6*s,x,y-17*s);poly(c,r[0],x-9*s,y-6*s,x+1*s,y-6*s,x,y-17*s)}
 function mapLayer(){
   const w=world(S.map),q=2;ml=document.createElement('canvas');ml.width=ml.height=SZ*TL*q;const c=ml.getContext('2d');c.scale(q,q);c.imageSmoothingQuality='high';
-  const L=SZ*TL,r=rnd(S.map+9),bg=art('bg-mapa'),minha=povo(S.tribe)||'vik';c.fillStyle='#8fae4b';c.fillRect(0,0,L,L);
-  if(bg){const pinta=()=>c.drawImage(bg,150,268,720,452,0,0,L,L/2+1);pinta();c.save();c.translate(0,L);c.scale(1,-1);pinta();c.restore()}
+  const L=SZ*TL,r=rnd(S.map+9),bg=art('bg-mapa2'),minha=povo(S.tribe)||'vik';c.fillStyle='#8fae4b';c.fillRect(0,0,L,L);
+  if(bg)c.drawImage(bg,0,0,L,L);
   c.fillStyle='#1d160d26';for(let y=1;y<SZ;y++)for(let x=1;x<SZ;x++)c.fillRect(x*TL-1,y*TL-1,2,2);
   const at=new Map(w.sites.map(s=>[s.x+','+s.y,s]));
   for(let y=0;y<SZ;y++)for(let x=0;x<SZ;x++){const X=(x+.5)*TL,Y=(y+.5)*TL,t=w.ter(x,y),p=at.get(x+','+y);
