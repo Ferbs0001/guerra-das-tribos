@@ -444,9 +444,9 @@ function raided(G){G.W.ev++;
   xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);let loot=null;
   if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
   report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
-function nextEv(v,st){runFila(v);const r=rate(v),hungry=r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
+function nextEv(v,st){runFila(v);const r=rate(v),semFome=v.W.fomeAte>v.W.t,hungry=!semFome&&r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
   if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)if(!m.st)st=Math.min(st,m.left);
-  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
+  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(semFome)st=Math.min(st,v.W.fomeAte-v.W.t);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
 function tick(S,st){const r=S._r;
   for(let i=0;i<4;i++)S.r[i]=Math.max(0,Math.min(Math.max(cap(S,i),S.r[i]),S.r[i]+r[i]*st/3600));if(S.r[3]<1e-5)S.r[3]=0;
   if(S._h){S.h+=st;if(S.h>=600-1e-3){S.h=0;const u=['cav','inf','arc','cat','ari','col','lid','esp','her'].find(k=>S.un[k]);if(u)S.un[u]--;const m='Soldados desertaram de fome: ',a=(S.G.vs.length>1?S.n+': ':'')+m;if(S.msg[0]?.[1].startsWith(a))S.msg[0]=[S.t,a+(+S.msg[0][1].slice(a.length)+1)];else say(S,m+1)}}else S.h=0;

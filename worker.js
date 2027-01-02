@@ -326,9 +326,9 @@ function raided(G){G.W.ev++;
   xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);let loot=null;
   if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
   report(S,{...r,who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
-function nextEv(v,st){runFila(v);const r=rate(v),hungry=r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
+function nextEv(v,st){runFila(v);const r=rate(v),semFome=v.W.fomeAte>v.W.t,hungry=!semFome&&r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
   if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)if(!m.st)st=Math.min(st,m.left);
-  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
+  if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(semFome)st=Math.min(st,v.W.fomeAte-v.W.t);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
 function tick(S,st){const r=S._r;
   for(let i=0;i<4;i++)S.r[i]=Math.max(0,Math.min(Math.max(cap(S,i),S.r[i]),S.r[i]+r[i]*st/3600));if(S.r[3]<1e-5)S.r[3]=0;
   if(S._h){S.h+=st;if(S.h>=600-1e-3){S.h=0;const u=['cav','inf','arc','cat','ari','col','lid','esp','her'].find(k=>S.un[k]);if(u)S.un[u]--;const m='Soldados desertaram de fome: ',a=(S.G.vs.length>1?S.n+': ':'')+m;if(S.msg[0]?.[1].startsWith(a))S.msg[0]=[S.t,a+(+S.msg[0][1].slice(a.length)+1)];else say(S,m+1)}}else S.h=0;
@@ -483,6 +483,8 @@ const SESS = 60 * 86400e3, HARD = 10, WAIT = 10 * 60e3;
 // trégua combinada pelo grupo: o mundo congela neste intervalo (horário de Boa Vista, UTC-4)
 const PAUSA = [Date.parse('2026-12-31T12:00:00-04:00'), Date.parse('2027-01-02T00:00:00-04:00')];
 const parado = (de, ate) => Math.max(0, Math.min(ate, PAUSA[1]) - Math.max(de, PAUSA[0]));
+// combinado pelo grupo: ninguém deserta de fome antes deste horário
+const FOME = Date.parse('2027-01-03T07:00:00-04:00');
 const congelado = () => Date.now() >= PAUSA[0] && Date.now() < PAUSA[1];
 
 export class Mundo extends DurableObject {
@@ -499,6 +501,8 @@ export class Mundo extends DurableObject {
   async run(force) {
     const W = this.W, now = Date.now(); if (!W) return;
     const ev = W.ev;
+    // o horário em tempo do mundo (W.t), contando a partir do último avanço
+    if (W.start && !W.fomeAte && W.last < FOME) W.fomeAte = W.t + (FOME - W.last - parado(W.last, FOME)) / 1000 * W.speed;
     if (W.start && !W.fim && now > W.last) { const dt = (now - W.last - parado(W.last, now)) / 1000 * W.speed; if (dt > 0) adv(W, dt); W.last = now }
     if (W.start && !W.fim) await this.reforco();
     if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
@@ -544,7 +548,7 @@ export class Mundo extends DurableObject {
     const inc = W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'go' && mine.has(m.tv)).map(m => ({ de: p.name, from: v.id, fn: v.n, to: m.tv, left: m.left, tot: m.tot, ...((G.vs.find(x => x.id === m.tv).lv.prm > Object.values(m.a).reduce((a, b) => a + b, 0) || bon(G.vs.find(x => x.id === m.tv), 'aguia')) ? { ks: Object.keys(m.a).filter(k => m.a[k] > 0) } : {}) }))));
     return {
       eu, inc, adm, pausa: Date.now() < PAUSA[1] ? { ini: PAUSA[0], fim: PAUSA[1], agora: Date.now() } : null, apoio: W.players.filter(p => p !== G).flatMap(p => p.vs.flatMap(v => v.mv.filter(m => m.k === 'apo' && m.st && mine.has(m.to)).map(m => ({ de: p.name, from: v.id, to: m.to, a: m.a })))), W: {
-        t: W.t, bg: W.bg, art: W.art, fim: W.fim, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
+        t: W.t, fomeAte: W.fomeAte, bg: W.bg, art: W.art, fim: W.fim, map: W.map, speed: W.speed, start: W.start, st, sq: 0, cod: adm ? this.C.code : undefined,
         players: W.players.filter(p => p !== G).map(p => ({ id: p.id, name: p.name, tribe: p.tribe, slot: p.slot, prot: p.prot, pa: p.pa, pd: p.pd, hero: p.hero && { n: p.hero.n, xp: p.hero.xp }, ally: p.ally, war: p.war, pedi: p.asks.includes(id), pediPaz: p.paz.includes(id), vs: p.vs.map(v => ({ id: v.id, n: v.n, x: v.x, y: v.y, first: v.first, bo: v.bo, pop: pop(v) })) }))
       }
     };
