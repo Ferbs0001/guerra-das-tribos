@@ -132,13 +132,14 @@ const foge=S=>!!S.G.plus&&S.ev!==false&&home(S)>0;
 const home=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k],0),away=(S,u)=>S.mv.reduce((n,m)=>n+(m.a?.[u]||0),0),army=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k]+away(S,k),0),uname=(S,u)=>u==='lid'?(S.tribe==='rom'?'Legado':'Jarl'):UN[u].n,one=(S,u)=>({inf:'lanceiro',arc:'arqueiro',cav:'cavaleiro',ari:'aríete',cat:'catapulta',col:'colonizador',esp:'batedor',her:'herói'})[u]||uname(S,u);
 const prodAt=(l,S)=>120*1.32**(l-1)*(S.voc==='prod'?1.2:1);
 const pop=S=>BK.reduce((n,k)=>n+S.lv[k],0),eats=S=>Object.keys(UN).reduce((n,k)=>n+(S.un[k]+away(S,k))*UN[k].e,0)*(1-bon(S,'dieta'));
-const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>(S.cer?(i===3?3:0):1)*(prodAt(S.lv[k],S)+(i===3&&S.lv.fazenda2?prodAt(S.lv.fazenda2,S):0))*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
+const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>(S.cer?(i===3?3:0):1)*(prodAt(S.lv[k],S)+(i===3&&S.lv.fazenda2?prodAt(S.lv.fazenda2,S):0))*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))+(S.un.her&&S.G?.hero&&(!S.cer||i===3)?(S.G.hero.at?.recursos||0)*12:0)-(i===3?pop(S)+eats(S):0));
 const capAt=l=>Math.round(800*1.2*1.36**(l-1)/10)*10,cap=(S,i)=>capAt(S.lv[i===3?'celeiro':'armazem']);
 const nextLv=(S,k)=>S.lv[k]+S.q.filter(q=>q.k===k).length+1;
 const cost=(k,l)=>BD[k].c.map(c=>Math.round(c*1.5**(l-1)/5)*5);
 const btime=(S,k,l)=>BD[k].s*1.6**(l-1)*.93**(S.lv.sede-1);
 const ucost=(S,u)=>UN[u].c.map(c=>Math.round(c*TR[S.tribe].cost*(u==='col'?S.G.vs.length:1)));
-const utime=(S,u)=>UN[u].s*.92**(S.lv[UN[u].b]-1)*(S.voc==='war'?.7:1)*(1-bon(S,'treino'));
+const elmoT=(S,u)=>S.un.her&&tem(S.G,UN[u].b==='quartel'?'capitao':UN[u].b==='estabulo'?'ginete':'')?.95:1;
+const utime=(S,u)=>elmoT(S,u)*UN[u].s*.92**(S.lv[UN[u].b]-1)*(S.voc==='war'?.7:1)*(1-bon(S,'treino'));
 const power=S=>{let a=0,d=0;for(const u in UN){a+=S.un[u]*UN[u].a*TR[S.tribe].atk;d+=S.un[u]*UN[u].h*TR[S.tribe].hp}d=(d+40*S.lv.muralha)*(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1);return[Math.round(a),Math.round(d)+(S.bicho?10:0)]};
 const can=(S,c)=>c.every((n,i)=>S.r[i]>=n),pay=(S,c,m=-1)=>c.forEach((n,i)=>S.r[i]=Math.min(cap(S,i),S.r[i]+m*n));
 const temPlanta=S=>(S.W.art?.l||[]).some(a=>{if(a.k!=='planta'||a.v==null||S.t<a.on)return false;const G=vil(S,a.v)?.G;return!!G&&(G===S.G||ally(S.G,G))});
@@ -217,7 +218,7 @@ const carry=a=>UK.reduce((n,k)=>n+(a[k]||0)*CARRY[k],0);
 function gain(S,l){l.forEach((n,i)=>S.r[i]=Math.max(S.r[i],Math.min(cap(S,i),S.r[i]+n)))}
 function clash(A,B,g,seed){
   const k=Math.max(1,Math.ceil(Math.max(sum(A.army),sum(B.army))/70)),sm=a=>vec(u=>[u,a[u]?Math.max(1,Math.round(a[u]/k)):0]);
-  const lado=X=>{const o={...X,army:sm(X.army)};if(o.hr){o.hr={...o.hr,m:Math.max(.4,1/k)};o.ax=1+.01*o.hr.l;o.hx=(o.hx||1)*o.ax}return o},s=[lado(A),lado(B)],b=BT.battle(s,g,seed);while(b.win<0)BT.step(b,1/30);
+  const lado=(X,i)=>{const o={...X,army:sm(X.army)};if(o.hr){const at=o.hr.at||{};o.hr={...o.hr,m:Math.max(.4,1/k)*(1+.02*(at.forca||0))};o.ax=1+.01*o.hr.l+.002*((i?at.defesa:at.ataque)||0);o.hx=(o.hx||1)*o.ax}return o},s=[lado(A,0),lado(B,1)],b=BT.battle(s,g,seed);while(b.win<0)BT.step(b,1/30);
   const z=[A,B].map((X,i)=>{const l=BT.left(b,i);return vec(u=>[u,X.army[u]?Math.round(X.army[u]*l[u]/s[i].army[u]):0])});
   return{w:b.win,s,k,z,g,seed,a:[A.army,B.army]}}
 const FK=['lin','cun','def'];
@@ -291,6 +292,7 @@ function recall(S,i){const m=S.mv[i];if(!m||!(m.k==='apo'&&m.st||cancelavel(S,m)
 function conquer(S,p,A,tot){const l=Math.min(MAX-2,p.l+Math.floor(cresc(S)/5)),lv={bosque:l+1,mina:l+1,barreiro:l+1,fazenda:l+2,sede:l+1,armazem:l+1,celeiro:l+1,quartel:Math.max(0,l-2),muralha:wallOf(S,p)};const v=newVil(S.G,p.x,p.y,{lv:{...lv}});S.st[p.id]={vil:v.id};fica(S,v,A,tot);S.G.took=1;say(S,`${p.n} agora é sua e se chama ${v.n}`);return v}
 function arrive(S,m){S.W.ev++;
   if(m.k==='art'){chegaArt(S,m);return}
+  if(m.k==='adv'){chegaAventura(S,m);return}
   if(m.tv!==undefined&&m.k!=='back')return arriveV(S,m);
   if(m.k==='apo'){const v=vil(S,m.to);if(!v||!(v.G===S.G||ally(S.G,v.G))){S.mv.push({...m,k:'back',left:m.tot});return}S.mv.push({...m,left:0,st:1});say(S,`Seu reforço chegou em ${v.n}`);say(v,`Chegou reforço de ${S.G.name}`);return}
   if(m.k==='car'){const v=vil(S,m.to);gain(v,m.res);say(S,`Recursos chegaram em ${v.n}`);if(v.G!==S.G)say(v,`${S.G.name} mandou recursos`);return}
@@ -377,7 +379,18 @@ rota(S,o){const v=vil(S,o.to);if(!S.lv.mercado)return'Construa o Mercado';if(!po
 unrota(S,o){if(!int(o.i,0,MAXR-1)||S.rotas[o.i]?.to!==o.to)return'Essa rota já foi encerrada';S.rotas.splice(o.i,1);return''},
 seen(S,o){const r=S.rep.find(r=>r.id===o.id);if(r)r.seen=1;return''},
 heroi(S,o){const G=S.G,n=typeof o.nome==='string'?o.nome.trim().replace(/\s+/g,' '):'';if(G.hero&&vivo(G))return'Você já tem um herói';if(!['inf','arc','cav'].includes(o.u)||S.un[o.u]<1)return'Tenha esse soldado em casa';if(!/^[\p{L}\p{N} ._-]{2,18}$/u.test(n))return'Use de 2 a 18 letras, números, espaço, ponto ou traço';S.un[o.u]--;S.un.her=1;G.hero={n,u:o.u,xp:0};say(S,`${n} agora é o seu herói`);return''},
-reviver(S){const G=S.G;if(!G.hero||vivo(G))return'Não há herói para reviver';const c=custoHeroi(G);if(!can(S,c))return c.some((n,i)=>n>cap(S,i))?'Armazém ou Celeiro pequeno demais':'Faltam recursos';pay(S,c);const t=UN.her.s*(1-bon(S,'treino'));S.tr.heroi=[{u:'her',n:1,left:t,per:t}];return''},
+atributo(S,o){const h=S.G.hero;if(!h||!has(ATR,o.k)||![1,5].includes(o.n)||livres(h)<o.n)return'Sem pontos para isso';h.at??={};h.at[o.k]=(h.at[o.k]||0)+o.n;return''},
+aventura(S,o){const h=S.G.hero;if(!h||!S.un.her)return'O herói precisa estar em casa nesta aldeia';if(!S.lv.prm)return SEMPRM;aventuras(S.W);const i=h.av.findIndex(a=>a.id===o.id);if(i<0)return'Essa aventura já passou';if(vida(h,S.t)<15)return'O herói está ferido demais. Espere a vida voltar';
+  const av=h.av[i],t=viagem(S,av.d,{her:1}),ang=hs(av.id,S.G.slot,S.map)*6.283;if(h.av.length===AV_MAX)h.avT=S.t+AV_H*3600;h.av.splice(i,1);S.un.her=0;S.mv.push({k:'adv',n:av.id,dif:av.dif,a:{her:1},x:S.x+Math.cos(ang)*av.d,y:S.y+Math.sin(ang)*av.d,left:t,tot:t});return''},
+item(S,o){const G=S.G,h=G.hero,k=o.k;if(!h||!has(ITENS,k)||ITENS[k][4]||!tem(G,k))return'Você não tem esse item';
+  if(k==='balde'){if(vivo(G))return'O herói não está caído';h.hp=100;h.hpT=S.t;S.un.her=1;say(S,`${h.n} voltou à vida com o Balde da vida`)}
+  else{if(!vivo(G))return'O herói está caído';
+    if(k==='pocao'){const v=vida(h,S.t);if(v>=100)return'A vida já está cheia';h.hp=Math.min(100,v+30);h.hpT=S.t}
+    else if(k==='cesta'){const v=G.vs.find(v=>v.un.her);if(!v)return'O herói precisa estar em casa';if([0,1,2,3].every(i=>v.r[i]>=cap(v,i)))return'Armazém e Celeiro já estão cheios';gain(v,[500,500,500,500])}
+    else if(k==='pergaminho')h.xp+=60;
+    else{if(!Object.values(h.at||{}).some(n=>n>0))return'Não há pontos para devolver';h.at={}}}
+  G.inv[k]--;return''},
+reviver(S){const G=S.G;if(!G.hero||vivo(G))return'Não há herói para reviver';const c=custoHeroi(G);if(!can(S,c))return c.some((n,i)=>n>cap(S,i))?'Armazém ou Celeiro pequeno demais':'Faltam recursos';pay(S,c);G.hero.hp=100;G.hero.hpT=S.t;const t=UN.her.s*(1-bon(S,'treino'));S.tr.heroi=[{u:'her',n:1,left:t,per:t}];return''},
 atacarArt(S,o){if(!S.lv.prm)return SEMPRM;const x=(S.W.art.l||[]).find(a=>a.id===o.id);if(!x||x.v!=null)return'Esse artefato já não está com os guardiões';const a=troops(S,o.a,UK);if(!a||!sum(a)||!has(BT.F,o.f))return'Ataque inválido';if(S.mv.filter(m=>m.k==='go'||m.k==='back'||m.k==='art').length>2)return'Máximo de 3 marchas por vez';take_(S,a);const t=viagem(S,dist(S,x),a);S.mv.push({k:'art',ar:x.id,a,f:o.f,left:t,tot:t,sent:S.t});return''},
 apoio(S,o){if(!S.lv.prm)return SEMPRM;const D=vil(S,o.to);return apoiar(S,D,troops(S,o.a,APOIO))?'':'O reforço só vai para suas aldeias ou para um aliado'},
 dispensar(S,o){const x=apoios(S).find(x=>x.v.id===o.from);if(!x)return'Esse reforço já saiu';devolve(x.m);say(x.v,`${S.G.name} mandou seu reforço de volta`);return''},
@@ -394,7 +407,32 @@ function plan(G){G.W.ev++;const h=hs(Math.floor(G.t)+G.slot*977,G.sq,G.map),d=G.
   const top=Math.min(5,2+Math.floor(d/6)),c=world(G.map).sites.filter(p=>p.t==='bar'&&live(S,p)&&p.l<=top&&p.l>=top-1).sort((a,b)=>dist(S,a)-dist(S,b)).slice(0,6),p=c[Math.floor(hs(3+G.slot,G.sq,Math.floor(G.t))*c.length)];if(!p)return;
   const f=Math.min(1.35,.5+.035*d)*(S.first?1:.6),b=base(S,p,true),t=Math.max(4*3600,dist(S,p)/4*3600),a=vec(k=>[k,Math.ceil(b[k]*f)]);if(p.l>3)a.ari=p.l-2;G.raid={id:p.id,v:S.id,a,left:t,tot:t};say(S,`${p.n} marcha contra ${S.n}`)}
 // ===== herói: um soldado nomeado, um por jogador =====
-const heroi=G=>G.hero&&{u:G.hero.u,l:nivel(G.hero)},nivel=h=>Math.min(20,Math.floor(Math.sqrt(h.xp/8)));
+const ATR={forca:['Força','+2% de força do herói e menos dano nas aventuras'],ataque:['Ataque','+0,2% de ataque ao exército que vai com ele'],defesa:['Defesa','+0,2% de defesa ao exército que está com ele'],recursos:['Recursos','+12 de cada recurso por hora na aldeia em que está']},AV_H=8,AV_MAX=3,PTS=4;
+const livres=h=>PTS*nivel(h)-Object.values(h.at||{}).reduce((a,b)=>a+b,0);
+const vida=(h,t)=>Math.min(100,Math.floor((h.hp??100)+Math.max(0,t-(h.hpT??t))/DAY*20));
+// itens do herói: só saem em aventuras. [ícone, nome, o que faz, peso no sorteio, permanente]
+const ITENS={pocao:['🧪','Poção de cura','Recupera 30 de vida.',40],balde:['🪣','Balde da vida','Revive o herói caído na hora, sem custo, com a vida cheia.',8],
+  cesta:['🧺','Cesta de provisões','+500 de cada recurso na aldeia em que o herói está.',22],pergaminho:['📜','Pergaminho de treino','+60 de experiência.',14],livro:['📘','Livro da sabedoria','Devolve os pontos para distribuir de novo.',6],
+  capitao:['⛑️','Elmo do capitão','Treino no Quartel 5% mais rápido na aldeia em que o herói está.',3,1],ginete:['🐎','Elmo do ginete','Treino no Estábulo 5% mais rápido na aldeia em que o herói está.',3,1],
+  botas:['🥾','Botas do andarilho','Sozinho, o herói anda 10% mais rápido.',4,1],elmo:['🪖','Elmo de couro','Perde 15% menos vida nas aventuras.',3,1],bolsa:['👜','Bolsa funda','+15% nos recursos achados em aventuras.',3,1]};
+const tem=(G,k)=>G.inv?.[k]||0;
+function sorteiaItem(r){let n=r*Object.values(ITENS).reduce((a,x)=>a+x[3],0);for(const k in ITENS)if((n-=ITENS[k][3])<0)return k;return'pocao'}
+// aventuras: uma nova a cada 8 horas, até 3 esperando
+function aventuras(W){let mudou=false;for(const G of W.players){const h=G.hero;if(!h)continue;h.av??=[];h.na??=0;
+  const nova=()=>{const n=++h.na,x=i=>hs(G.slot*131+n,i,W.map);h.av.push({id:n,d:2+Math.floor(x(1)*7),dif:x(2)<.3?1:0});mudou=true};
+  if(h.avT===undefined){while(h.av.length<AV_MAX)nova();h.avT=W.t+AV_H*3600}
+  while(W.t>=h.avT){if(h.av.length<AV_MAX)nova();h.avT+=AV_H*3600}}return mudou}
+function chegaAventura(S,m){const G=S.G,h=G.hero;if(!h)return;const x=i=>hs(m.n*977+G.slot,i,S.map),f=h.at?.forca||0,vi=vida(h,S.t),
+  dano=Math.round((m.dif?25+x(1)*30:8+x(1)*17)*(1-Math.min(.6,f*.012))*(tem(G,'elmo')?.85:1));
+  if(dano>=vi){h.hp=0;h.hpT=S.t;say(S,`${h.n} não voltou da aventura`);carta(G,'Aventura',`${h.n}, o seu herói, caiu na aventura. Você pode revivê-lo numa aldeia.`);return}
+  h.hp=vi-dano;h.hpT=S.t;const antes=nivel(h),m3=m.dif?3:1,q=x(2),a={her:1};let xp=(15+Math.floor(x(3)*20))*m3,loot=null,achou;
+  if(q<.5){loot=[0,1,2,3].map(i=>Math.round((80+x(4+i)*170)*m3*(tem(G,'bolsa')?1.15:1)/10)*10);achou=`${loot.reduce((p,n)=>p+n)} recursos`}
+  else if(q<.75){const u=['inf','arc','cav'][Math.floor(x(8)*3)],n=Math.round((m.dif?8+x(9)*12:3+x(9)*5)*(u==='cav'?.5:1));a[u]=n;achou=`${n} ${UN[u].n.toLowerCase()} que se juntaram a ele`}
+  else if(q<.9){const n=m.dif?2:1;G.moedas+=n;achou=`${n} ${n>1?'moedas':'moeda'}`}
+  else{xp*=2;achou='um velho mestre, que ensinou o dobro'}
+  h.xp+=xp;if(x(10)<(m.dif?.6:.3)){let k=sorteiaItem(x(11));if(ITENS[k][4]&&tem(G,k))k='pocao';(G.inv??={})[k]=tem(G,k)+1;achou+=` e o item ${ITENS[k][1]}`}S.mv.push({k:'back',av:1,a,loot,x:m.x,y:m.y,left:m.tot,tot:m.tot});
+  carta(G,'Aventura',`${h.n} achou ${achou}. Ganhou ${xp} de experiência e perdeu ${dano} de vida.${nivel(h)>antes?` Chegou ao nível ${nivel(h)}.`:''}`)}
+const heroi=G=>G.hero&&{u:G.hero.u,l:nivel(G.hero),at:{...G.hero.at}},nivel=h=>Math.min(20,Math.floor(Math.sqrt(h.xp/8)));
 const vivo=G=>G.vs.some(v=>cntU(v,'her')>0),custoHeroi=G=>[300,320,350,250].map(c=>Math.round(c*(1+.25*nivel(G.hero))/5)*5);
 function donoHeroi(D,dd){const i=dd.gr.findIndex(g=>g.her);return i<0?undefined:heroi(i?dd.sup[i-1].v.G:D.G)}
 const mortos=(r,i)=>Math.max(0,sum(r.a[i])-sum(r.z[i]));
@@ -410,7 +448,9 @@ const PLANTA_DIAS=7,artF=a=>a.sz===2?.5:.25,artNome=a=>a.k==='planta'?ART[a.k].n
 // o pequeno vale na aldeia da Tesouraria; o grande e o único, na conta toda. Efeitos iguais não somam
 function bon(S,k){let m=0;for(const a of S.W.art?.l||[]){if(a.k!==k||a.v==null||S.t<a.on)continue;if(a.sz){const v=vil(S,a.v);if(!v||v.G!==S.G)continue}else if(a.v!==S.id)continue;m=Math.max(m,artF(a))}return m}
 const olhos=S=>bon(S,'aguia')?3:1;
-const viagem=(S,d,a)=>trip(d,a)/(1+2*bon(S,'bota'));
+// herói sozinho: 10% mais rápido que a cavalaria se for a pé, 20% se for montado
+const soHeroi=a=>a.her>0&&!Object.keys(a).some(k=>k!=='her'&&a[k]>0);
+const viagem=(S,d,a)=>(soHeroi(a)&&S.G.hero?d/(SPD.cav*(S.G.hero.u==='cav'?1.2:1.1)*(tem(S.G,'botas')?1.1:1))*3600:trip(d,a))/(1+2*bon(S,'bota'));
 const MILI=['inf','arc','cav','ari','cat'];
 // os guardiões são medidos pelos 3 maiores exércitos no dia em que os artefatos surgem
 const mediaExercitos=W=>{const l=W.players.map(G=>G.vs.reduce((t,v)=>t+MILI.reduce((q,k)=>q+v.un[k]+away(v,k),0),0)).sort((a,b)=>b-a).slice(0,3);return l.reduce((a,b)=>a+b,0)/(l.length||1)};
@@ -460,7 +500,7 @@ const GUIDE=[['Moedas e Plus',['Cada jogador tem 1.000 moedas. O Plus custa 100 
 ['Atacar bem',['Com Quartel 5 e Estábulo 3 você treina batedores no Estábulo. Eles mostram o alvo antes de você arriscar o exército.','Ataque com pelo menos o dobro de soldados. Com vantagem pequena, você vence e perde metade.','Na floresta, flechas e cavalos rendem menos. Em campo aberto, a cavalaria bate mais.','O exército anda na velocidade do mais lento. Leve aríete e catapulta só quando precisar.']],
 ['Defender',['Perdeu a defesa? Levam até 60% dos recursos. Gaste tudo antes de o ataque chegar.','Tropa fora de casa não defende. Você pode recuar uma marcha que ainda não chegou.','A formação de defesa fica no painel da Muralha.','Deixe batedores em casa: eles barram batedores inimigos e avisam que você foi espionado.']],
 ['Crescer',['Sede 7 libera a Residência. Três colonizadores fundam uma aldeia num sítio vazio.','Escolha o terreno: floresta dá 20% a mais de madeira, neve de ferro e campo de trigo.','Para conquistar um clã: derrube o Fortim com catapultas e depois ataque várias vezes com o líder até a lealdade zerar.','A lealdade sobe 1 ponto por hora. Conquiste clãs perto de casa, para voltar logo.']],
-['Herói',['Toque em um soldado em casa, na aba Aldeia, e dê um nome a ele: é o seu herói. Só há um por jogador.','O herói ganha experiência a cada inimigo derrotado nas lutas em que participa. Cada nível o deixa mais forte e dá +1% de ataque e defesa ao exército que vai com ele, até o nível 20.','Se cair em combate, ele pode ser revivido, com o mesmo nome e nível.']],
+['Herói',['Toque em um soldado em casa, na aba Aldeia, e dê um nome a ele: é o seu herói. Só há um por jogador.','O herói ganha experiência a cada inimigo derrotado nas lutas em que participa. Cada nível o deixa mais forte e dá +1% de ataque e defesa ao exército que vai com ele, até o nível 20.','Cada nível dá 4 pontos para distribuir em Força, Ataque, Defesa e Recursos.','Sozinho, o herói a pé anda 10% mais rápido que a cavalaria; o herói montado, 20%.','Uma aventura nova aparece a cada 8 horas (até 3 esperando). Ele ganha experiência e prêmios, mas perde vida, que volta 20 por dia. Sem vida, ele cai.','Aventuras podem render itens, guardados no inventário: poção de cura, balde da vida e outros. Não há leilão nem troca.','Se cair, pode ser revivido com o mesmo nome, nível e pontos.']],
 ['Artefatos',['No dia 7 depois desta atualização surgem artefatos guardados no mapa. Os guardiões são medidos pelos 3 maiores exércitos.','Para capturar: Tesouraria nível 5 (pequeno) ou 10 (grande) e vazia, ataque normal com o herói, catapultas suficientes e vitória.','Pequeno vale na aldeia onde está guardado. O grande vale na conta toda. O poder desperta 1 dia após a captura.','Outro jogador pode roubar: precisa vencer com o herói e derrubar a sua Tesouraria até o nível 0.']],
 ['Maravilha e fim do mundo',['7 dias depois dos artefatos surgem 2 Plantas da Maravilha, guardadas como artefatos grandes (Tesouraria 10).','Com uma Planta na sua aliança, construa a Maravilha em uma aldeia (Sede 8). Os inimigos podem derrubá-la com catapultas.','Quem levar a Maravilha ao nível 10 vence, junto com o aliado do pacto, e o mundo acaba.']],
 ['Jogar com o grupo',['Nos primeiros 5 dias ninguém pode atacar outro jogador. Quem está protegido também não ataca.','Um pacto vale entre dois jogadores: vocês não se atacam e podem trocar recursos. Romper leva 12 horas.','Sua primeira aldeia nunca é conquistada, mas pode ser saqueada. As outras podem trocar de dono.','Para conquistar a aldeia de alguém, derrube a Residência com catapultas e ataque com o líder.','Antes de brigar com um jogador, mande batedores: para recursos e tropas ou para defesas e tropas. Se o alvo tiver batedores, você pode perdê-los.']]];
@@ -505,6 +545,7 @@ export class Mundo extends DurableObject {
     if (W.start && !W.fomeAte && W.last < FOME) W.fomeAte = W.t + (FOME - W.last - parado(W.last, FOME)) / 1000 * W.speed;
     if (W.start && !W.fim && now > W.last) { const dt = (now - W.last - parado(W.last, now)) / 1000 * W.speed; if (dt > 0) adv(W, dt); W.last = now }
     if (W.start && !W.fim) await this.reforco();
+    if (W.start && !W.fim && aventuras(W)) W.ev++;
     if (force || W.ev !== ev || now - this.saved > 600e3) await this.keep();
   }
   // reforço dado pelo dono do jogo: entra uma vez na fila da primeira aldeia; sem o prédio, a leva espera ele existir
