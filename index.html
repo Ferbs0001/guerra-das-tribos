@@ -106,11 +106,17 @@ button{border:1px solid var(--line);background:linear-gradient(var(--hi),var(--d
 <div id="carta" class="janela" hidden><div><h2 id="carta-t">Carta</h2><textarea id="carta-x" maxlength="500" rows="6" aria-label="Texto da carta"></textarea><div class="seg"><button id="carta-c" type="button">Cancelar</button><button id="carta-e" class="go" type="button">Enviar</button></div></div></div>
 <div id="tropa" class="janela" hidden><div><h2 id="tropa-t"></h2><p id="tropa-i" style="font-size:84px;line-height:1.2;text-align:center"></p><p id="tropa-p"></p><button id="tropa-c" class="go" type="button">Fechar</button></div></div>
 <style>.janela{position:fixed;inset:0;z-index:7;background:#000a;display:grid;place-items:center;padding:16px}.janela>div{background:var(--deep);border-radius:10px;padding:16px;display:grid;gap:12px;width:100%;max-width:420px}.janela textarea{font:inherit;border:0;border-radius:6px;padding:10px;width:100%;resize:vertical}</style>
-<div id="novo" class="janela" hidden><div><h2>Atualização 1.1.0</h2><p><b>O jogo ganhou um visual novo!</b></p><ul>
-<li>Aldeia pintada, com muralha maior e prédios novos para vikings e romanos.</li>
-<li>Novos desenhos de tropas, heróis, artefatos e recursos.</li>
-<li>Mapa novo, por enquanto sem neve. Os bônus de cada terreno continuam iguais.</li>
-<li>Seu brasão no topo, com botões para Cartas e Ranking.</li></ul>
+<div id="novo" class="janela" hidden><div style="max-height:100%;overflow:auto"><h2>Atualização 1.2.0</h2><p><b>Mapa maior e herói renovado!</b></p>
+<h3>Mapa</h3><ul>
+<li>Agora tem 35x35 casas, com coordenadas de -7 a 27. O que já existia não mudou de lugar.</li>
+<li>30 aldeias bárbaras novas, dos níveis 6 ao 10, e 20 oásis.</li>
+<li>8 campos de cereal: a aldeia fundada ali produz só cereal, três vezes mais. Os outros recursos chegam por rota de comércio.</li></ul>
+<h3>Herói</h3><ul>
+<li>4 pontos por nível para Força, Ataque, Defesa ou Recursos. Quem já tem herói recebe os pontos dos níveis conquistados.</li>
+<li>Sozinho, a pé anda 10% mais rápido que a cavalaria; montado, 20%.</li>
+<li>Aventuras: uma nova a cada 8 horas, até 3. Dão experiência e prêmios, mas tiram vida. Precisa do Ponto de Reunião.</li>
+<li>Inventário: poção de cura, balde da vida, elmos e outros itens achados em aventuras.</li></ul>
+<h3>Fome</h3><p>Nenhuma tropa deserta de fome até domingo, 03/01, às 7h (horário de Boa Vista).</p>
 <p>Seu progresso, tropas e aldeias continuam como estavam.</p><button id="novo-c" class="go" type="button">Entendi</button></div></div>
 <div id="fim" class="janela" hidden><div style="max-height:100%;overflow:auto"><h2>O fim de uma era</h2><div id="fim-t"></div><button id="fim-c" class="go" type="button">Fechar</button></div></div>
 <div id="tregua" role="status" hidden style="position:fixed;left:8px;right:8px;bottom:8px;z-index:6;max-width:420px;margin:0 auto;padding:10px 14px;border-radius:10px;background:#f6c945;color:#1d160d;font-weight:800;text-align:center;box-shadow:0 2px 12px #0008;pointer-events:none"></div>
@@ -1058,8 +1064,8 @@ function render(){
 // ---------- conversa com o servidor ----------
 let curV=null,meId=null,busy=false,adm=false,lastSync=0,lastTry=0,clock=0,toastT=0,cfgN=6,cfgS=1,offline=false,first=true;
 let novoVisto=false;
-function novidades(){if(novoVisto||!ready)return;novoVisto=true;try{if(localStorage.getItem('novo')==='1.1.0')return}catch{}$('novo').hidden=false}
-$('novo-c').onclick=()=>{$('novo').hidden=true;try{localStorage.setItem('novo','1.1.0')}catch{}};
+function novidades(){if(novoVisto||!ready)return;novoVisto=true;try{if(localStorage.getItem('novo')==='1.2.0')return}catch{}$('novo').hidden=false}
+$('novo-c').onclick=()=>{$('novo').hidden=true;try{localStorage.setItem('novo','1.2.0')}catch{}};
 function brasao(){const rom=S.tribe==='rom';put($('brasao'),`<svg viewBox="0 0 38 44" aria-hidden="true"><path d="M2 3h34v22c0 9-8 14-17 17C10 39 2 34 2 25z" fill="${rom?'#a32229':'#1f5f8a'}" stroke="#d9a93c" stroke-width="3"/><text x="19" y="28" font-size="19" text-anchor="middle">${rom?'🦅':'🐺'}</text></svg><span>${ready?esc(S.G.name):''}</span>`);const n=(S.G.cartas||[]).filter(c=>!c.seen).length;$('bt-cartas').lastChild.textContent=n||''}
 const irPara=t=>{if(!ready)return;show('grupo');render();const h=[...document.querySelectorAll('#panel h2')].find(h=>h.textContent===t);h?.scrollIntoView({block:'start'})};
 $('bt-cartas').onclick=()=>irPara('Cartas');$('bt-rank').onclick=()=>irPara('Destaques');
