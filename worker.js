@@ -364,11 +364,11 @@ unfila(S,o){if(!int(o.i,0,MAXF-1)||S.fila[o.i]!==o.k)return'Essa obra já saiu d
 evasao(S,o){if(!S.G.plus)return'Ative o Plus';S.ev=!!o.on;return''},
 att(S,o){if(!S.lv.prm)return SEMPRM;const a=troops(S,o.a,UK),raid=o.mode==='raid',tg2=typeof o.tg2==='string'?o.tg2.slice(0,12):'';if(!a||!has(BT.F,o.f))return'Ataque inválido';const tg=typeof o.tg==='string'?o.tg.slice(0,12):'';
   if(o.tv!==undefined){const D=vil(S,o.tv);return!D?'Alvo inválido':whyV(S,D,a)||(sendV(S,D,a,o.f,tg,raid,tg2)?'':'Não deu para atacar')}
-  const p=int(o.id,0,99)&&site(S,o.id);return!p||!live(S,p)?'Alvo inválido':why(S,p,a)||(send(S,p,a,o.f,tg==='qu'?'qu':'fo',raid)?'':'Não deu para atacar')},
-spy(S,o){if(!S.lv.prm)return SEMPRM;const md=o.md==='ed'?'ed':'rt';if(!int(o.n,1,S.un.esp))return'Treine batedores no Estábulo';if(o.tv!==undefined){const D=vil(S,o.tv);if(!D)return'Alvo inválido';if(S.t<S.G.prot||S.t<D.G.prot)return'Não dá para espionar durante a proteção de iniciante';return scoutV(S,D,md,o.n)?'':'Os batedores já estão a caminho'}const p=int(o.id,0,99)&&site(S,o.id);return p&&live(S,p)&&scout(S,p,md,o.n)?'':'Os batedores já estão a caminho'},
+  const p=int(o.id,0,199)&&site(S,o.id);return!p||!live(S,p)?'Alvo inválido':why(S,p,a)||(send(S,p,a,o.f,tg==='qu'?'qu':'fo',raid)?'':'Não deu para atacar')},
+spy(S,o){if(!S.lv.prm)return SEMPRM;const md=o.md==='ed'?'ed':'rt';if(!int(o.n,1,S.un.esp))return'Treine batedores no Estábulo';if(o.tv!==undefined){const D=vil(S,o.tv);if(!D)return'Alvo inválido';if(S.t<S.G.prot||S.t<D.G.prot)return'Não dá para espionar durante a proteção de iniciante';return scoutV(S,D,md,o.n)?'':'Os batedores já estão a caminho'}const p=int(o.id,0,199)&&site(S,o.id);return p&&live(S,p)&&scout(S,p,md,o.n)?'':'Os batedores já estão a caminho'},
 rec(S,o){const m=int(o.i,0,99)&&S.mv[o.i];if(!m||m.k!==o.k||Math.abs(m.tot-o.tot)>1)return'Essa marcha já chegou';return recall(S,o.i)?'':'Já passaram os 90 segundos para cancelar'},
-drop(S,o){const s=int(o.id,0,99)&&S.st[o.id];if(!s||s.own!==S.id)return'Este oásis não é desta aldeia';S.st[o.id]={a:{},t:S.t};return''},
-fund:(S,o)=>!int(o.x,0,20)||!int(o.y,0,20)?'Sítio inválido':whySet(S,o.x,o.y)||(settle(S,o.x,o.y),''),
+drop(S,o){const s=int(o.id,0,199)&&S.st[o.id];if(!s||s.own!==S.id)return'Este oásis não é desta aldeia';S.st[o.id]={a:{},t:S.t};return''},
+fund:(S,o)=>!int(o.x,MN,MX-1)||!int(o.y,MN,MX-1)?'Sítio inválido':whySet(S,o.x,o.y)||(settle(S,o.x,o.y),''),
 nome(S,o){const n=typeof o.nome==='string'?o.nome.trim().replace(/\s+/g,' '):'';if(!/^[\p{L}\p{N} ._-]{2,24}$/u.test(n))return'Use de 2 a 24 letras, números, espaço, ponto ou traço';S.n=n;return''},
 cart(S,o){const v=vil(S,o.to);if(!v||v===S||!(v.G===S.G||ally(S.G,v.G)))return'Só para aldeias suas ou do aliado';return Array.isArray(o.res)&&o.res.length===4&&o.res.every(n=>int(n,0,1e6))&&cart(S,v,o.res)?'':'Não deu para mandar recursos'},
 rota(S,o){const v=vil(S,o.to);if(!S.lv.mercado)return'Construa o Mercado';if(!podeRota(S,v))return'Só para aldeias suas ou do aliado';if(S.rotas.length>=MAXR)return`Cada aldeia tem até ${MAXR} rotas`;
