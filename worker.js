@@ -118,21 +118,21 @@ const VC={prod:{n:'Fartura',d:'Produz 20% mais recursos'},def:{n:'Fortaleza',d:'
 const GO=[['Evolua a Fazenda para o nível 2',S=>S.lv.fazenda>=2,60],['Evolua o Bosque e o Barreiro para o nível 2',S=>S.lv.bosque>=2&&S.lv.barreiro>=2,90],['Evolua a Sede para o nível 2',S=>S.lv.sede>=2,120],['Construa o Quartel',S=>S.lv.quartel>=1,150],['Treine 10 lanceiros',S=>S.un.inf>=10,200],['Erga a Muralha',S=>S.lv.muralha>=1,150],['Leve a Sede ao nível 3 e escolha uma vocação',S=>S.voc,250],['Construa o Estábulo',S=>S.lv.estabulo>=1,350],['Tenha 50 soldados sem passar fome',S=>army(S)>=50&&rate(S)[3]>=0,600],['Leve a Sede ao nível 7',S=>S.lv.sede>=7,1200],['Vença uma aldeia bárbara no mapa',S=>S.best>=1,600],['Domine um oásis',S=>owned(S).length>=1,800],['Vença bárbaros de nível 4',S=>S.best>=4,1500],['Domine 3 oásis',S=>owned(S).length>=3,2000],['Vença bárbaros de nível 5',S=>S.best>=5,3000],['Funde ou conquiste uma segunda aldeia',S=>S.G.vs.length>=2,3000],['Conquiste uma aldeia bárbara',S=>!!S.G.took,4000],['Governe 4 aldeias',S=>S.G.vs.length>=4,6000]];
 // desafios extras: valem em qualquer ordem e não mexem nos objetivos já cumpridos
 const G2=[['Construa o Mercado',S=>S.lv.mercado>=1,200],['Leve Armazém e Celeiro ao nível 4',S=>S.lv.armazem>=4&&S.lv.celeiro>=4,250],['Leve os quatro campos ao nível 4',S=>campos(S,4),300],['Leve o Quartel ao nível 5',S=>S.lv.quartel>=5,400],['Libere os batedores: Quartel 5 e Estábulo 3',S=>canSpy(S),500],['Tenha 20 arqueiros em casa',S=>S.un.arc>=20,300],['Erga a Muralha ao nível 5',S=>S.lv.muralha>=5,500],['Tenha 15 cavaleiros em casa',S=>S.un.cav>=15,500],['Construa a Oficina',S=>S.lv.oficina>=1,600],['Chegue a 50 de população numa aldeia',S=>pop(S)>=50,700],['Ative o Plus',S=>S.G.plus,200],['Leve os quatro campos ao nível 7',S=>campos(S,7),900],['Tenha 150 soldados',S=>army(S)>=150,1200],['Chegue a 80 de população numa aldeia',S=>pop(S)>=80,1500],['Leve os quatro campos ao nível 10',S=>campos(S,10),2500]];
-const campos=(S,n)=>['bosque','barreiro','mina','fazenda'].every(k=>S.lv[k]>=n),canSpy=S=>S.lv.quartel>=5&&S.lv.estabulo>=3,SPYREQ='Batedores exigem Quartel 5 e Estábulo 3 nesta aldeia';
+const campos=(S,n)=>(S.cer?['fazenda']:['bosque','barreiro','mina','fazenda']).every(k=>S.lv[k]>=n),canSpy=S=>S.lv.quartel>=5&&S.lv.estabulo>=3,SPYREQ='Batedores exigem Quartel 5 e Estábulo 3 nesta aldeia';
 // o prêmio sobe entre 30% e 200%, sorteado por jogador e por objetivo
 const premio=(S,v,i)=>Math.round(v*(1.3+hs(i+1,S.G.slot+101,S.map)*1.7)/5)*5;
 const desafios=S=>{const l=G2.map((g,i)=>i).filter(i=>!S.G.got.includes(i)),ok=i=>S.G.vs.some(G2[i][1]);return[...l.filter(ok),...l.filter(i=>!ok(i))].slice(0,3).map(i=>({i,ok:ok(i)}))};
 // ===== Plus: fila de obras paga com moedas =====
 const MOEDAS=1000,PLUS=100,MAXF=10;
 const prox=(S,k)=>nextLv(S,k)+S.fila.filter(x=>x===k).length;
-function whyFila(S,k){if(!S.G.plus)return'Ative o Plus para usar a fila';if(k==='mar'){const w=whyMar(S);if(w)return w}if(S.fila.length>=MAXF)return`A fila comporta ${MAXF} obras`;const l=prox(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&prox(S,q[0])-1<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;if(k!=='sede'&&l>prox(S,'sede')+1)return`Exige Sede nível ${l-2}`;return S.G.moedas<1?'Sem moedas':''}
+function whyFila(S,k){if(S.cer&&SECOS.includes(k))return'Esta aldeia só produz cereal';if(!S.G.plus)return'Ative o Plus para usar a fila';if(k==='mar'){const w=whyMar(S);if(w)return w}if(S.fila.length>=MAXF)return`A fila comporta ${MAXF} obras`;const l=prox(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(q&&prox(S,q[0])-1<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;if(k!=='sede'&&l>prox(S,'sede')+1)return`Exige Sede nível ${l-2}`;return S.G.moedas<1?'Sem moedas':''}
 function runFila(S){while(S.q.length<2){let ok=false;for(let i=0;i<S.fila.length;i++){const k=S.fila[i];if(nextLv(S,k)>MAX){S.fila.splice(i--,1);S.G.moedas++;continue}const w=block(S,k);if(!w){S.fila.splice(i,1);build(S,k);ok=true;break}if(w==='Faltam recursos')break}if(!ok)break}}
 function filaWait(S,r){if(S.q.length<2)for(const k of S.fila){if(block(S,k)!=='Faltam recursos')continue;return Math.max(.05,...cost(k,nextLv(S,k)).map((c,i)=>c>S.r[i]?(r[i]>0?(c-S.r[i])/r[i]*3600+.05:1e9):0))}return 1e9}
 const foge=S=>!!S.G.plus&&S.ev!==false&&home(S)>0;
 const home=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k],0),away=(S,u)=>S.mv.reduce((n,m)=>n+(m.a?.[u]||0),0),army=S=>Object.keys(UN).reduce((n,k)=>n+S.un[k]+away(S,k),0),uname=(S,u)=>u==='lid'?(S.tribe==='rom'?'Legado':'Jarl'):UN[u].n,one=(S,u)=>({inf:'lanceiro',arc:'arqueiro',cav:'cavaleiro',ari:'aríete',cat:'catapulta',col:'colonizador',esp:'batedor',her:'herói'})[u]||uname(S,u);
 const prodAt=(l,S)=>120*1.32**(l-1)*(S.voc==='prod'?1.2:1);
 const pop=S=>BK.reduce((n,k)=>n+S.lv[k],0),eats=S=>Object.keys(UN).reduce((n,k)=>n+(S.un[k]+away(S,k))*UN[k].e,0)*(1-bon(S,'dieta'));
-const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>(prodAt(S.lv[k],S)+(i===3&&S.lv.fazenda2?prodAt(S.lv.fazenda2,S):0))*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
+const rate=S=>['bosque','barreiro','mina','fazenda'].map((k,i)=>(S.cer?(i===3?3:0):1)*(prodAt(S.lv[k],S)+(i===3&&S.lv.fazenda2?prodAt(S.lv.fazenda2,S):0))*(1+.25*owned(S).filter(o=>o.r===i).length+(S.bo===i?.2:0))-(i===3?pop(S)+eats(S):0));
 const capAt=l=>Math.round(800*1.2*1.36**(l-1)/10)*10,cap=(S,i)=>capAt(S.lv[i===3?'celeiro':'armazem']);
 const nextLv=(S,k)=>S.lv[k]+S.q.filter(q=>q.k===k).length+1;
 const cost=(k,l)=>BD[k].c.map(c=>Math.round(c*1.5**(l-1)/5)*5);
@@ -143,7 +143,7 @@ const power=S=>{let a=0,d=0;for(const u in UN){a+=S.un[u]*UN[u].a*TR[S.tribe].at
 const can=(S,c)=>c.every((n,i)=>S.r[i]>=n),pay=(S,c,m=-1)=>c.forEach((n,i)=>S.r[i]=Math.min(cap(S,i),S.r[i]+m*n));
 const temPlanta=S=>(S.W.art?.l||[]).some(a=>{if(a.k!=='planta'||a.v==null||S.t<a.on)return false;const G=vil(S,a.v)?.G;return!!G&&(G===S.G||ally(S.G,G))});
 const whyMar=S=>{if(!temPlanta(S))return'Sua aliança precisa de uma Planta da Maravilha';const o=S.G.vs.find(v=>v!==S&&(v.lv.mar||v.q.some(x=>x.k==='mar')||v.fila.includes('mar')));return o?`Sua Maravilha fica em ${o.n}`:''};
-function block(S,k){const l=nextLv(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(k==='mar'){const w=whyMar(S);if(w)return w}if(q&&S.lv[q[0]]<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;
+function block(S,k){if(S.cer&&SECOS.includes(k))return'Esta aldeia só produz cereal';const l=nextLv(S,k),q=BD[k].q;if(l>MAX)return'Nível máximo';if(k==='mar'){const w=whyMar(S);if(w)return w}if(q&&S.lv[q[0]]<q[1])return`Exige ${BD[q[0]].n} nível ${q[1]}`;
   if(k!=='sede'&&l>S.lv.sede+2)return`Exige Sede nível ${l-2}`;if(S.q.length>1)return'Fila de obras cheia';const c=cost(k,l);
   if(c.some((n,i)=>n>cap(S,i)))return c[3]>cap(S,3)?'Celeiro pequeno demais':'Armazém pequeno demais';return can(S,c)?'':'Faltam recursos'}
 function say(S,m){if(S.G.vs.length>1&&!m.includes(S.n))m=S.n+': '+m;S.msg.unshift([S.t,m]);S.msg.length=Math.min(S.msg.length,5)}
@@ -153,7 +153,7 @@ const maxTrain=(S,u)=>Math.floor(Math.min(lim(S,u),...ucost(S,u).map((c,i)=>S.r[
 function train(S,u,n){n=Math.min(n,maxTrain(S,u));if(n<1||S.lv[UN[u].b]<UN[u].m)return false;pay(S,ucost(S,u).map(c=>c*n));const per=utime(S,u),l=S.tr[UN[u].b],o=l[l.length-1];if(o&&o.u===u&&Math.abs(o.per-per)<1e-6)o.n+=n;else l.push({u,n,left:per,per});return true}
 const fee=S=>Math.min(.9,.5+.04*S.lv.mercado);
 // ===== partida (G) e aldeias (S): a aldeia ativa enxerga os dados gerais da partida =====
-const SZ=21,HM=10,DAY=86400;
+const SZ=21,HM=10,DAY=86400,MN=-7,MX=28,NS=MX-MN; // SZ: área original; MN..MX-1: mapa inteiro
 const rnd=s=>()=>{s=s+0x6D2B79F5|0;let t=Math.imul(s^s>>>15,1|s);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296};
 const hs=(a,b,s)=>rnd(a*7349+b*91813+s)();
 const CLAN=['do Corvo','do Lobo','do Javali','da Serpente','do Urso','do Falcão','da Raposa','do Touro','da Coruja','do Lince','do Cervo','da Víbora','do Abutre','do Machado','da Névoa','do Trovão','da Lua','do Carvalho','da Cinza','do Osso','da Brasa','do Gelo','da Rocha','do Vento','da Sombra','do Escudo','da Tocha','do Rio','da Pedra','do Sino','da Lança','do Pinhal','da Geada','do Areal','da Colina','do Martelo','da Garra','do Poente'];
@@ -171,7 +171,14 @@ function world(seed){
   const bar=(l,p,a,b)=>place({t:'bar',l,n:'Clã '+CLAN[c++]},p,a,b),oas=(l,p,a,b)=>{place({t:'oas',l,r:q%4,n:'Oásis '+RO[q%4]},p,a,b);q++};
   for(const h of H){bar(1,h,1.9,4);oas(1,h,1.9,4.5)}for(const h of H){bar(1,h,1.9,4.6);oas(2,h,3,6);bar(2,h,3,5.5)}
   for(let i=0;i<3;i++)bar(5,C,0,4.5);for(let i=0;i<5;i++){bar(4,C,2,7);oas(3,C,1,7);bar(3,C,3,9)}
-  return _w={seed,sites,ter}}
+  // área nova (mapa 35x35): sorteio separado, para nada do que já existia mudar de lugar ou de número
+  const r2=rnd(seed+31337),cer=[],fora=(x,y)=>x<0||y<0||x>=SZ||y>=SZ,ter2=(x,y)=>val(x,y,2,3.5)>.56?'floresta':'campo';
+  const novo=()=>{for(let i=0;i<20000;i++){const x=MN+Math.floor(r2()*NS),y=MN+Math.floor(r2()*NS);if((x<=-2||y<=-2||x>=SZ+1||y>=SZ+1)&&free(x,y,2)&&cer.every(s=>Math.max(Math.abs(s.x-x),Math.abs(s.y-y))>=2))return{x,y}}return null};
+  for(let i=0;i<8;i++){const p=novo();if(p)cer.push(p)}
+  for(let i=0;i<20;i++){const p=novo();if(p){sites.push({id:sites.length,...p,g:ter2(p.x,p.y),t:'oas',l:1+i%3,r:i%4,n:'Oásis '+RO[i%4]});}}
+  for(let i=0;i<30;i++){const p=novo();if(p){sites.push({id:sites.length,...p,g:ter2(p.x,p.y),t:'bar',l:6+i%5,n:'Clã '+CLAN[c%CLAN.length]+(c>=CLAN.length?' II':'')});c++}}
+  return _w={seed,sites,cer,ter:(x,y)=>fora(x,y)?ter2(x,y):ter(x,y)}}
+const cereal=(map,x,y)=>world(map).cer.some(p=>p.x===x&&p.y===y),SECOS=['bosque','mina','barreiro'];
 const WK=['t','map','st','sq'],GK=['tribe','rep','best','goal','msg','raid','nr','see'],MAXV=4,PROT=5*DAY;
 const UK=['inf','arc','cav','ari','cat','lid','her'];let CLI=false;
 const acc=(o,ks,t)=>{for(const k of ks)Object.defineProperty(o,k,{get:()=>t[k],set:v=>{t[k]=v}});return o};
@@ -182,19 +189,19 @@ const lv1=()=>Object.fromEntries(BK.map(k=>[k,BD[k].f!==undefined&&k!=='fazenda2
 function newPlayer(W,id,name,tribe){const H=homes(W.map),used=W.players.map(p=>p.slot),slot=H.findIndex((_,i)=>!used.includes(i));if(slot<0)return null;
   const G={id,name,tribe,slot,moedas:MOEDAS,plus:false,got:[],goal:0,msg:[],rep:[],best:0,raid:null,nr:W.t+PROT,prot:W.t+PROT,see:{},ally:null,asks:[],tr:{},vs:[fill({id:W.nid++,n:'Aldeia de '+name,first:1,...H[slot],bo:null,r:[320,320,320,260],lv:lv1(),un:{}})]};W.players.push(G);bind(W);return G}
 const TB={floresta:0,neve:2,campo:3};
-function newVil(G,x,y,o={}){const used=allV(G).map(v=>v.n),nm=VN.filter(n=>!used.includes(n)),id=G.W.nid++,v=fill({id,n:nm[Math.floor(hs(x,y,G.map)*nm.length)]||'Aldeia '+id,x,y,bo:TB[world(G.map).ter(x,y)],r:[200,200,200,200],lv:lv1(),un:{},...o});Object.setPrototypeOf(v,G.P);G.vs.push(v);return v}
+function newVil(G,x,y,o={}){const used=allV(G).map(v=>v.n),nm=VN.filter(n=>!used.includes(n)),id=G.W.nid++,v=fill({id,n:nm[Math.floor(hs(x,y,G.map)*nm.length)]||'Aldeia '+id,x,y,bo:TB[world(G.map).ter(x,y)],r:[200,200,200,200],lv:lv1(),un:{},...o});if(cereal(G.map,x,y)){v.cer=1;v.bo=null;for(const k of SECOS)v.lv[k]=0}Object.setPrototypeOf(v,G.P);G.vs.push(v);return v}
 const site=(S,id)=>world(S.map).sites[id],allV=S=>S.W.players.flatMap(p=>p.vs),vil=(S,id)=>allV(S).find(v=>v.id===id),pl=(S,id)=>S.W.players.find(p=>p.id===id);
 const dn=t=>Math.floor((t/3600+8)/24)+1,ally=(A,B)=>A.ally===B.id&&B.ally===A.id,truce=(A,B)=>(A.tr?.[B.id]||0)>A.t;
 const peace=(S,B)=>{const A=S.G;return A===B?'É sua':ally(A,B)?'Vocês têm um pacto':truce(A,B)?'O pacto acabou há pouco: espere 12 horas':S.t<A.prot?`Você está sob proteção até o dia ${dn(A.prot)}`:S.t<B.prot?`${B.name} está sob proteção até o dia ${dn(B.prot)}`:''};
 const owned=S=>Object.keys(S.st||{}).filter(i=>S.st[i].own===S.id).map(i=>site(S,+i));
 const live=(S,p)=>!S.st[p.id]?.vil,dist=(S,p)=>Math.hypot(p.x-S.x,p.y-S.y);
 const oasMax=S=>S.lv.sede>=9?3:S.lv.sede>=6?2:S.lv.sede>=3?1:0;
-const freeTile=(S,x,y)=>x>=0&&y>=0&&x<SZ&&y<SZ&&!world(S.map).sites.some(p=>p.x===x&&p.y===y)&&!(S.W.art?.l||[]).some(a=>a.v==null&&a.x===x&&a.y===y)&&![...allV(S),...homes(S.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2);
+const freeTile=(S,x,y)=>x>=MN&&y>=MN&&x<MX&&y<MX&&!world(S.map).sites.some(p=>p.x===x&&p.y===y)&&!(S.W.art?.l||[]).some(a=>a.v==null&&a.x===x&&a.y===y)&&![...allV(S),...homes(S.map)].some(v=>Math.max(Math.abs(v.x-x),Math.abs(v.y-y))<2);
 const settling=S=>S.G.vs.reduce((n,v)=>n+v.mv.filter(m=>m.k==='set').length,0);
 const cntU=(S,u)=>S.un[u]+away(S,u)+Object.values(S.tr).flat().reduce((n,o)=>n+(o.u===u?o.n:0),0);
 function lim(S,u){if(u==='her')return 0;if(u==='esp')return canSpy(S)?1e9:0;if(u==='col')return S.G.vs.length+settling(S)>=MAXV?0:Math.max(0,3-S.un.col-Object.values(S.tr).flat().reduce((n,o)=>n+(o.u==='col'?o.n:0),0));
   if(u==='lid')return S.G.vs.length>=MAXV?0:Math.max(0,1-S.G.vs.reduce((n,v)=>n+cntU(v,'lid'),0));return 1e9}
-const BA=[0,[5,2,0],[12,7,0],[22,13,6],[38,24,14],[60,38,28]],OA=[0,[6,0,4],[14,0,10],[26,0,22]],WL=[0,0,1,3,5,8],FT=[0,0,0,1,2,3];
+const BA=[0,[5,2,0],[12,7,0],[22,13,6],[38,24,14],[60,38,28],[90,58,42],[125,82,62],[170,112,88],[225,150,120],[295,198,160]],OA=[0,[6,0,4],[14,0,10],[26,0,22]],WL=[0,0,1,3,5,8,8,9,9,10,10],FT=[0,0,0,1,2,3,4,4,5,5,6];
 const CARRY={inf:50,arc:40,cav:80,ari:0,cat:0,lid:0,her:60,col:0,esp:0},SPD={her:10,inf:5,arc:5,cav:10,ari:3.5,cat:3,lid:4,col:4,esp:15};
 const sum=a=>UK.reduce((n,k)=>n+(a[k]||0),0),vec=(f)=>Object.fromEntries(UK.map(f));
 // aldeias bárbaras crescem a partir de quando a regra entrou (W.bg), por até 20 dias de jogo
