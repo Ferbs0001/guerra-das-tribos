@@ -234,6 +234,7 @@ function apoiar(S,D,a){if(!S.lv.prm||!D||D===S||!(D.G===S.G||ally(S.G,D.G))||!a|
 function defensores(D,ev){const sup=apoios(D),gr=[vec(k=>[k,ev?0:D.un[k]]),...sup.map(x=>vec(k=>[k,x.m.a[k]||0]))];return{sup,gr,tot:vec(k=>[k,gr.reduce((n,g)=>n+g[k],0)])}}
 function reparte(D,d,sobr,ev){const novo=d.gr.map(()=>({}));for(const k of UK){const t=d.tot[k],s=sobr[k]||0,q=d.gr.map(g=>t?g[k]*s/t:0),n=q.map(Math.floor);let falta=s-n.reduce((a,b)=>a+b,0);for(const i of q.map((x,i)=>i).sort((a,b)=>(q[b]-n[b])-(q[a]-n[a]))){if(falta<1)break;n[i]++;falta--}n.forEach((x,i)=>novo[i][k]=x)}
   if(!ev)for(const k of UK)D.un[k]=novo[0][k];
+  d.ajuda=d.sup.map(({v},i)=>({de:v.G.name,vn:v.n,t:v.G.tribe,a:d.gr[i+1],z:novo[i+1]}));
   d.sup.forEach(({v,m},i)=>{const perdeu=UK.reduce((n,k)=>n+(m.a[k]||0)-novo[i+1][k],0);if(perdeu<=0)return;for(const k of UK)if(m.a[k])m.a[k]=novo[i+1][k];say(v,`Seu reforço em ${D.n} perdeu ${perdeu} soldados`);if(!Object.values(m.a).some(n=>n>0))v.mv=v.mv.filter(x=>x!==m)})}
 // batedores, como no Travian: só batedores na aldeia barram batedores, e só quem os tem é avisado
 function espiaV(S,D,m){const A0=S.G,B0=D.G,n=m.a?.esp||0,volta=q=>{if(q>0)S.mv.push({k:'back',tv:D.id,a:{esp:q},left:m.tot,tot:m.tot})};
@@ -244,7 +245,7 @@ function espiaV(S,D,m){const A0=S.G,B0=D.G,n=m.a?.esp||0,volta=q=>{if(q>0)S.mv.p
   const o=S.see['v'+D.id]||{},old={...o,te:o.te??(o.lv?o.t:undefined),tr:o.tr??(o.r?o.t:undefined)},tropas={a:Object.fromEntries(Object.keys(UN).map(k=>[k,D.un[k]+sup.reduce((t,x)=>t+(x.m.a[k]||0),0)])),t:S.t},R={r:D.r.map(Math.floor),p:rate(D),tr:S.t},E={w:D.lv.muralha,lv:{...D.lv},l:Math.floor(loyV(D)),te:S.t};
   S.see['v'+D.id]={...old,...tropas,...(m.md==='ed'?E:m.md==='rt'?R:{...R,...E})};volta(vivos);say(S,mortos?`Espionagem em ${D.n}: ${mortos} batedores não voltaram`:`Os batedores espiaram ${D.n}`)}
 function report(S,r){S.rep.unshift({id:S.sq++,t:S.t,vn:S.n,...r});S.rep.length=Math.min(10,S.rep.length);
-  if(r.em){const H=S.G.hist??=[];H.unshift({x:r.em.x,y:r.em.y,t:S.t,vn:S.n,who:r.who,def:r.def?1:0,me:r.me?1:0,w:r.w,a:r.a,z:r.z,loot:r.loot});H.length=Math.min(80,H.length)}}
+  if(r.em){const H=S.G.hist??=[];H.unshift({x:r.em.x,y:r.em.y,t:S.t,vn:S.n,who:r.who,def:r.def?1:0,me:r.me?1:0,w:r.w,a:r.a,z:r.z,loot:r.loot,sup:r.sup,tr:r.s&&[r.s[0].tribe,r.s[1].tribe]});H.length=Math.min(80,H.length)}}
 function why(S,p,a){if(!S.lv.prm)return SEMPRM;const o=S.st[p.id];if(o?.own){const w=peace(S,vil(S,o.own).G);if(w)return w}if(S.mv.filter(m=>m.k==='go'||m.k==='back'||m.k==='art').length>2)return'Máximo de 3 marchas por vez';
   if(p.t==='oas'){const n=owned(S).length+S.mv.filter(m=>m.k==='go'&&site(S,m.id).t==='oas').length;if(n>=oasMax(S))return n>=3?'Limite de 3 oásis':`Exige Sede nível ${[3,6,9][n]}`;if(a.lid)return'O líder só conquista aldeias'}
   if(a.lid&&S.G.vs.length>=MAXV)return'Limite de 4 aldeias';return sum(a)?'':'Escolha os soldados'}
@@ -264,14 +265,14 @@ function arriveV(S,m){
   if(!m.raid&&D.lv.muralha&&m.a.ari){const w=D.lv.muralha,d=Math.min(w,Math.floor(m.a.ari/(1.5+w*.35)));D.lv.muralha-=d;fx.push(d?`Os aríetes derrubaram a Muralha do nível ${w} para o ${w-d}.`:'Os aríetes não bastaram para abalar a Muralha.')}
   if(!sum(me))r={w:0,z:[m.a,me],a:[m.a,me],g:'campo',s:null};
   else r=clash({tribe:S.tribe,army:m.a,form:m.f,hr:m.a.her&&heroi(A0)},{hr:donoHeroi(D,dd),tribe:D.tribe+'2',army:me,form:D.df,hx:(1+.06*D.lv.muralha)*(D.voc==='def'?1.3:1)*(1+bon(D,'forte'))},world(S.map).ter(D.x,D.y),seed);
-  if(m.raid)r=assalto(r);const A={...r.z[0]};xpDefesa(D,dd,r);xp(A0,m.a,r,1,fx);A0.pa+=mortos(r,1);pontosDef(D,dd,mortos(r,0));reparte(D,dd,r.z[1],ev);if(m.raid)fx.push('Foi um assalto: as tropas recuaram antes do fim (a animação mostra o combate inteiro).');
+  if(m.raid)r=assalto(r);const A={...r.z[0]};xpDefesa(D,dd,r);xp(A0,m.a,r,1,fx);A0.pa+=mortos(r,1);pontosDef(D,dd,mortos(r,0));reparte(D,dd,r.z[1],ev);const sup=dd.ajuda;if(m.raid)fx.push('Foi um assalto: as tropas recuaram antes do fim (a animação mostra o combate inteiro).');
   if(r.w===0){
     if(A.cat&&!m.raid){const alvos=m.two?[[m.tg,Math.ceil(A.cat/2)],[m.tg2,Math.floor(A.cat/2)]]:[[m.tg,A.cat]];alvos.forEach(([tg,q],j)=>{const l=aims(D,D.lv),k=l.includes(tg)?tg:l[Math.floor(h(2+j*5)*l.length)];if(k){const v=D.lv[k],d=Math.min(v-low(D,k),Math.floor(q/(1.5+v*.35)));D.lv[k]-=d;fx.push(d>0?`As catapultas derrubaram ${BD[k].n} do nível ${v} para o ${v-d}.`:`As catapultas não bastaram para abalar ${BD[k].n}.`)}})}
     if(A.lid&&!D.first&&!m.raid){if(D.lv.residencia)fx.push('Enquanto a Residência estiver de pé, a lealdade não cai.');else{const d=25+Math.floor(h(3)*11);D.loy=Math.max(0,loyV(D)-d);D.lt=S.t;fx.push(`A lealdade de ${D.n} caiu ${d} pontos e está em ${Math.floor(D.loy)}.`);if(D.loy<=0&&A0.vs.length<MAXV)conq=true}}
     const av=D.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(A)/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>D.r[i]-=n)}
   if(!conq&&!m.raid&&r.w===0){const x=artDe(S.W,D.id);if(x)capturar(S,x,A,D.lv.tes===0?'':'a Tesouraria deles continua de pé (mire as catapultas nela)',fx)}
   if(conq){fx.push(`${D.n} agora pertence a ${A0.name}.`);const x=artDe(S.W,D.id);if(x)x.on=S.t+ART_ESPERA}
-  const nom=[A0.name,B0.name],o={loot,fx,nom,pvp:1,conq};
+  const nom=[A0.name,B0.name],o={loot,fx,nom,pvp:1,conq,sup};
   const em={x:D.x,y:D.y};report(S,{...r,...o,em,who:D.first?D.n:`${D.n}, de ${B0.name}`});
   report(D,{...r,...o,em,s:r.s&&[{...r.s[0],tribe:S.tribe+'2'},{...r.s[1],tribe:D.tribe}],who:S.first?A0.name:`${A0.name}, de ${S.n}`,def:true,me:1});
   say(S,`${r.w?'Derrota contra':'Vitória contra'} ${D.n}`);say(D,r.w?`${D.n} resistiu a ${A0.name}`:`${A0.name} venceu em ${D.n}`);
@@ -326,9 +327,9 @@ function raided(G){G.W.ev++;
   if(q.a.ari&&S.lv.muralha){S.lv.muralha--;fx.push(`Os aríetes deles derrubaram sua Muralha para o nível ${S.lv.muralha}.`)}
   if(!sum(me))r={w:1,z:[me,q.a],a:[me,q.a],g:'campo',s:null};
   else r=clash({hr:donoHeroi(S,dd),tribe:S.tribe,army:me,form:S.df,hx:(1+.06*S.lv.muralha)*(S.voc==='def'?1.3:1)*(1+bon(S,'forte'))},{tribe:'bar',army:q.a,form:FK[Math.floor(hs(seed,1,2)*2)]},'campo',seed);
-  xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);let loot=null;
+  xpRaid(S,dd,r);pontosDef(S,dd,mortos(r,1));reparte(S,dd,r.z[0],ev);const sup=dd.ajuda;let loot=null;
   if(r.w===1){const av=S.r.map(n=>n*.6),t=av.reduce((a,b)=>a+b),f=Math.min(1,carry(r.z[1])/(t||1));loot=av.map(n=>Math.floor(n*f));loot.forEach((n,i)=>S.r[i]-=n)}
-  report(S,{...r,em:{x:S.x,y:S.y},who:p.n,l:p.l,loot,def:true,fx});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
+  report(S,{...r,em:{x:S.x,y:S.y},who:p.n,l:p.l,loot,def:true,fx,sup});say(S,r.w?`${p.n} saqueou ${S.n}`:`${S.n} resistiu a ${p.n}`)}
 function nextEv(v,st){runFila(v);const r=rate(v),semFome=v.W.fomeAte>v.W.t,hungry=!semFome&&r[3]<0&&v.r[3]<=1e-6&&home(v)>0;v._r=r;v._h=hungry;
   if(v.q[0])st=Math.min(st,v.q[0].left);for(const b in v.tr)if(v.tr[b][0])st=Math.min(st,v.tr[b][0].left);if(!CLI)for(const m of v.mv)if(!m.st)st=Math.min(st,m.left);
   if(r[3]<0&&v.r[3]>1e-6)st=Math.min(st,v.r[3]/-r[3]*3600);if(hungry)st=Math.min(st,600-v.h);if(semFome)st=Math.min(st,v.W.fomeAte-v.W.t);if(!CLI)for(const x of v.rotas)st=Math.min(st,Math.max(0,x.prox-v.t));return Math.min(st,filaWait(v,r))}
