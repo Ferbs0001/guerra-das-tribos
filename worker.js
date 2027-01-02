@@ -500,7 +500,7 @@ export class Mundo extends DurableObject {
   async reforco() {
     const W = this.W, feito = this.C.ref ??= {}; let novo = false;
     // [nome do jogador, marca do lote, tropas]
-    for (const [nome, marca, lote] of [['ferbs', '', [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]], ['cdc fumante', 'cdc:', [['inf', 228], ['arc', 78], ['esp', 22]]], ['brutos', 'brutos:', [['inf', 100], ['arc', 100], ['cat', 40]]]]) {
+    for (const [nome, marca, lote] of [['ferbs', '', [['inf', 70], ['arc', 50], ['cav', 40], ['ari', 30]]], ['cdc fumante', 'cdc:', [['inf', 228], ['arc', 78], ['esp', 22]]], ['brutos', 'brutos:', [['inf', 100], ['arc', 100], ['cat', 40]]], ['ferbs', 'ferbs2:', [['inf', 250], ['arc', 200], ['cav', 80]]]]) {
       const G = W.players.find(p => p.name.trim().replace(/\s+/g, ' ').toLowerCase() === nome); if (!G) continue;
       const v = G.vs.find(x => x.first) || G.vs[0];
       for (const [u, n] of lote) {
