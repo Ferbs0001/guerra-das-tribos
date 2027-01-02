@@ -921,7 +921,7 @@ const histHtml=t=>{const l=historico(t);if(!l.length)return'';
 // janela sobre o mapa, como no Travian: o que dá para fazer no lugar tocado
 function cartaoAlvo(){const e=$('alvo'),t=view==='mapa'&&cartao?tgt():null;e.hidden=!t;if(!t)return;
   const painel=$('panel'),h1=painel.querySelector('h1')?.textContent||'',tem=(s,txt)=>[...painel.querySelectorAll(s)].some(x=>x.textContent===txt);
-  const bs=[['ata','⚔️ Enviar tropas',tem('h2','Montar ataque'),'Montar ataque'],['esp','👁 Espiar',tem('p b','Batedores'),'Batedores'],['ref','🛡️ Reforçar',tem('h2','Mandar reforço'),'Mandar reforço'],['rel','📜 Relatórios',historico(t).length>0,'Relatórios deste local'],['det','Detalhes',true,'']].filter(b=>b[2]);
+  const bs=[['ata','⚔️ Enviar tropas',tem('h2','Montar ataque'),'Montar ataque'],['esp','👁 Espiar',tem('p b','Batedores'),'Batedores'],['ref','🛡️ Reforçar',tem('h2','Mandar reforço'),'Mandar reforço'],['env','📦 Enviar recursos',tem('h2','Mandar recursos'),'Mandar recursos'],['rel','📜 Relatórios',historico(t).length>0,'Relatórios deste local'],['det','Detalhes',true,'']].filter(b=>b[2]);
   put(e,`<div><b>${esc(h1)}</b><span>(${t.x}|${t.y}) · ${km(dist(S,t))}</span><button type="button" data-ir="x" aria-label="Fechar">✕</button></div><p>${bs.map(b=>`<button type="button" data-ir="${b[0]}" data-alvo="${b[3]}">${b[1]}</button>`).join('')}</p>`)}
 $('alvo').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;cartao=false;$('alvo').hidden=true;if(b.dataset.ir==='x')return;
   const p=$('panel'),el=[...p.querySelectorAll('h2,p b')].find(x=>x.textContent===b.dataset.alvo)||p.querySelector('h1');if(el)scrollTo({top:el.getBoundingClientRect().top+scrollY-$('head').offsetHeight-10,behavior:'smooth'})});
